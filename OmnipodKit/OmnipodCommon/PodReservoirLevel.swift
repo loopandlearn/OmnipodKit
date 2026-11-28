@@ -1,5 +1,5 @@
 //
-//  ReservoirLevel.swift
+//  PodReservoirLevel.swift
 //  OmnipodKit
 //
 //  From OmniBLE/OmnipodCommon/ReservoirLevel.swift
@@ -10,7 +10,7 @@
 import Foundation
 import LoopKit
 
-enum ReservoirLevel: RawRepresentable, Equatable {
+enum PodReservoirLevel: RawRepresentable, Equatable {
     typealias RawValue = Double
 
     case valid(Double)

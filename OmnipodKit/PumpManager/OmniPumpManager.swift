@@ -838,7 +838,7 @@ extension OmniPumpManager {
     }
 
     // From last status response
-    var reservoirLevel: ReservoirLevel? {
+    var reservoirLevel: PodReservoirLevel? {
         return state.reservoirLevel
     }
 

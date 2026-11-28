@@ -130,7 +130,7 @@ class OmniSettingsViewModel: ObservableObject {
         }
     }
 
-    @Published var reservoirLevel: ReservoirLevel?
+    @Published var reservoirLevel: PodReservoirLevel?
 
     @Published var reservoirLevelHighlightState: ReservoirLevelHighlightState?
 
@@ -483,7 +483,7 @@ class OmniSettingsViewModel: ObservableObject {
         }
     }
 
-    func reservoirText(for level: ReservoirLevel) -> String {
+    func reservoirText(for level: PodReservoirLevel) -> String {
         level.pumpReservoirLevel.formatted()
     }
 
