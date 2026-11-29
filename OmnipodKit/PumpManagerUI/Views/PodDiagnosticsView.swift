@@ -28,7 +28,7 @@ struct PodDiagnosticsView: View  {
     var title: String
 
     var diagnosticCommands: DiagnosticCommands
-    var podOk: Bool
+    var hasPairedNonFaultedPod: Bool
     var noPod: Bool
 
     var body: some View {
@@ -45,7 +45,7 @@ struct PodDiagnosticsView: View  {
                 FrameworkLocalText("Play Test Beeps", comment: "Text for play test beeps navigation link")
                     .foregroundColor(Color.primary)
             }
-            .disabled(!podOk)
+            .disabled(!hasPairedNonFaultedPod)
 
             NavigationLink(destination: ReadPodInfoView(
                 title: LocalizedString("Read Pulse Log", comment: "Text for read pulse log title"),

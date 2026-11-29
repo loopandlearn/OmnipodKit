@@ -28,8 +28,8 @@ enum OmniUIScreen {
     case o5KeySetup // O5 only step
     case rileyLinkSetup // Eros only step
     case pairAndPrime
-    case insertCannula
     case confirmAttachment
+    case insertCannula
     case checkInsertedCannula
     case setupComplete
     case pendingCommandRecovery
@@ -499,12 +499,14 @@ class OmniUICoordinator: UINavigationController, PumpManagerOnboarding, Completi
         if pumpManager.state.podState?.needsCommsRecovery == true {
             return .pendingCommandRecovery
         } else if pumpManager.podCommState == .activating {
-            if pumpManager.state.podState?.readyForCannulaInsertion == true && pumpManager.podAttachmentConfirmed {
+            if pumpManager.podAttachmentConfirmed {
                 return .insertCannula
-            } else {
-                assert(pumpManager.podType != unknownOmnipodType)
-                return .pairAndPrime // need to finish the priming
             }
+            if pumpManager.state.podState?.readyForCannulaInsertion == true {
+                return .confirmAttachment
+            }
+            // already paired, but need to finish the priming
+            return .pairAndPrime
         } else if !pumpManager.isOnboarded {
             if !pumpManager.initialConfigurationCompleted {
                 return .firstRunScreen
