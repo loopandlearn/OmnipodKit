@@ -244,7 +244,7 @@ class PodCommsSessionTests: XCTestCase, PodCommsSessionDelegate {
         let now = bolusStart + 45
         session.mockCurrentDate = now
 
-        // O5 0x22 reset fault: no fault time, and the $3FF sigil in bolus not delivered
+        /// O5 0x22 reset fault with illegal $07ff bolus not delivered, should decode as 0 with bolus dose limited by end time
         let fault = try! PodInfoResponse(encodedData: Data(hexadecimalString: "0216020d0007ff00000022000003ff000000008800000000")!)
         mockTransport.addResponse(fault)
 
