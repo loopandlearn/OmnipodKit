@@ -506,7 +506,7 @@ class PodCommsSession: MessageTransportDelegate {
             // Not the first time through, check to see if prime bolus was successfully started
             let status = try getStatus()
             if status.podProgressStatus == .priming || status.podProgressStatus == .primingCompleted {
-                /// The prime successfully started, update setupProgress and return remaining wait time
+                // The prime successfully started, update setupProgress and return remaining wait time
                 podState.setupProgress = .priming
                 return podState.primeFinishTime?.timeIntervalSinceNow ?? primeDuration
             }
@@ -1167,7 +1167,7 @@ class PodCommsSession: MessageTransportDelegate {
                 log.default("Unacknowledged command was received by pump")
                 unacknowledgedCommandWasReceived(pendingCommand: pendingCommand, podStatus: status)
             } else if checkCommandAgainstStatus(pendingCommand: pendingCommand, podStatus: status) {
-                log.default("Accepted unacknowledged command was received based on pod delivery status of ${public}@", String(describing: status.deliveryStatus))
+                log.default("Accepted unacknowledged command was received based on pod delivery status of %{public}@", String(describing: status.deliveryStatus))
             } else {
                 log.default("Unacknowledged command was not received by pump")
             }
