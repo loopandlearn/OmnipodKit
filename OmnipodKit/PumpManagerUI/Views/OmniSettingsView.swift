@@ -373,9 +373,10 @@ struct OmniSettingsView: View  {
             }
 
             let lifeState = self.viewModel.lifeState
+            let nextAction = lifeState.nextPodLifecycleAction
             Section(header: SectionHeader(label: LocalizedString("Actions", comment: "Section header for Actions section"))) {
-                // If need to pair a pod, display this as the only action
-                if lifeState.nextPodLifecycleAction == .pairAndPrime {
+                // If need to pair a pod or finish its setup, display this as the only available action
+                if nextAction == .pairAndPrime || nextAction == .confirmAttachment || nextAction == .insertCannula {
                     Section() {
                         Button(action: {
                             if self.viewModel.podType == unknownOmnipodType {
@@ -392,9 +393,11 @@ struct OmniSettingsView: View  {
                                     self.viewModel.refreshO5IdsFromCertStore()
                                 }
                             } else {
-                                self.viewModel.navigateTo?(.pairAndPrime)
+                                // Either .pairAndPrime, .confirmAttachment or .insertCannula
+                                self.viewModel.navigateTo?(nextAction)
                             }
                         }) {
+                            // Either "Pair Pod" or "Finish Setup"
                             Text(lifeState.nextPodLifecycleActionDescription)
                                 .foregroundColor(lifeState.nextPodLifecycleActionColor)
                         }
@@ -653,7 +656,7 @@ struct OmniSettingsView: View  {
                 NavigationLink(destination: PodDiagnosticsView(
                     title: localizedPodDiagnosticsStr,
                     diagnosticCommands: viewModel.diagnosticCommands,
-                    podOk: viewModel.podOk,
+                    hasPairedNonFaultedPod: viewModel.hasPairedNonFaultedPod,
                     noPod: viewModel.noPod))
                 {
                     Text(localizedPodDiagnosticsStr)
