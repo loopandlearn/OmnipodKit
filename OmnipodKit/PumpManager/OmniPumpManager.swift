@@ -1820,8 +1820,8 @@ extension OmniPumpManager {
 
     func getDetailedStatus() async throws -> DetailedStatus {
 
-        // use hasSetupPod here instead of hasActivePod as DetailedStatus can be read with a faulted Pod
-        guard self.hasSetupPod else {
+        // Just verify we have a pod as detailed status reads on faulted or not fully setup pods.
+        guard state.podState != nil else {
             throw PumpManagerError.configuration(OmniPumpManagerError.noPodPaired)
         }
 
@@ -2036,11 +2036,12 @@ extension OmniPumpManager {
     }
 
     func playTestBeeps() async throws {
-        guard self.hasActivePod else {
+        // Must have a paired non-faulted pod to configure beep options.
+        guard hasPairedNonFaultedPod else {
             throw OmniPumpManagerError.noPodPaired
         }
         guard state.podState?.unfinalizedBolus?.scheduledCertainty == .uncertain || state.podState?.unfinalizedBolus?.isFinished() != false else {
-            self.log.info("Skipping Play Test Beeps due to bolus still in progress.")
+            log.info("Skipping Play Test Beeps due to bolus still in progress.")
             throw PodCommsError.unfinalizedBolus
         }
 
@@ -2072,14 +2073,14 @@ extension OmniPumpManager {
     }
 
     func readPulseLog() async throws -> String {
-        // use hasSetupPod to be able to read pulse log from a faulted Pod
-        guard self.hasSetupPod else {
+        // Just verify we have a pod as readPodInfo works on faulted or not fully setup pods.
+        guard let podState = state.podState else {
             throw OmniPumpManagerError.noPodPaired
         }
 
-        guard state.podState?.isFaulted == true || state.podState?.unfinalizedBolus?.scheduledCertainty == .uncertain || state.podState?.unfinalizedBolus?.isFinished() != false else
+        guard podState.isFaulted || podState.unfinalizedBolus?.scheduledCertainty == .uncertain || podState.unfinalizedBolus?.isFinished() != false else
         {
-            self.log.info("Skipping Read Pulse Log due to bolus still in progress.")
+            log.info("Skipping Read Pulse Log due to bolus still in progress.")
             throw PodCommsError.unfinalizedBolus
         }
 
@@ -2111,13 +2112,13 @@ extension OmniPumpManager {
     }
 
     func readPulseLogPlus() async throws -> String {
-        // use hasSetupPod here instead of hasActivePod as PodInfo can be read with a faulted Pod
-        guard self.hasSetupPod else {
+        // Just verify we have a pod as readPodInfo works on faulted or not fully setup pods.
+        guard let podState = state.podState else {
             throw OmniPumpManagerError.noPodPaired
         }
-        guard state.podState?.isFaulted == true || state.podState?.unfinalizedBolus?.scheduledCertainty == .uncertain || state.podState?.unfinalizedBolus?.isFinished() != false else
+        guard podState.isFaulted || podState.unfinalizedBolus?.scheduledCertainty == .uncertain || podState.unfinalizedBolus?.isFinished() != false else
         {
-            self.log.info("Skipping Read Pulse Log Plus due to bolus still in progress.")
+            log.info("Skipping Read Pulse Log Plus due to bolus still in progress.")
             throw PodCommsError.unfinalizedBolus
         }
 
@@ -2147,8 +2148,8 @@ extension OmniPumpManager {
     }
 
     func readActivationTime() async throws -> String {
-        // use hasSetupPod here instead of hasActivePod as PodInfo can be read with a faulted Pod
-        guard self.hasSetupPod else {
+        // Just verify we have a pod as readPodInfo works on faulted or not fully setup pods.
+        guard state.podState != nil else {
             throw OmniPumpManagerError.noPodPaired
         }
 
@@ -2178,8 +2179,8 @@ extension OmniPumpManager {
     }
 
     func readTriggeredAlerts() async throws -> String {
-        // use hasSetupPod here instead of hasActivePod as PodInfo can be read with a faulted Pod
-        guard self.hasSetupPod else {
+        // Just verify we have a pod as readPodInfo works on faulted or not fully setup pods.
+        guard state.podState != nil else {
             throw OmniPumpManagerError.noPodPaired
         }
 
@@ -2210,13 +2211,13 @@ extension OmniPumpManager {
 
     func setConfirmationBeeps(newPreference: BeepPreference, completion: @escaping (OmniPumpManagerError?) -> Void) {
 
-        // Just update the pump manager state if there is no active Pod or if currently silenced
-        let justUpdateState = self.mocksPod || !state.hasActivePod || state.silencePod
+        // Just update the pump manager state if there is not a paired non-faulted pod or currently silenced
+        let justUpdateState = self.mocksPod || !hasPairedNonFaultedPod || state.silencePod
 
         let name = String(format: "Set Beep Preference to %@", String(describing: newPreference))
         if justUpdateState {
-            self.log.default("%{public}@ for internal state only", name)
-            self.setState { state in
+            log.default("%{public}@ for internal state only", name)
+            setState { state in
                 state.confirmationBeeps = newPreference
             }
             completion(nil)
@@ -2288,14 +2289,14 @@ extension OmniPumpManager {
             return
         }
 
-        // Just update the pump manager state if there is no active Pod
+        // Just update the pump manager state if there is not a paired non-faulted pod
         // or if the Silence Pod state will not be changing.
-        let justUpdateState = self.mocksPod || !self.hasActivePod || state.silencePod == silencePod
+        let justUpdateState = self.mocksPod || !hasPairedNonFaultedPod || state.silencePod == silencePod
 
         let name = String(format: "%@ Pod", silencePod ? "Silence" : "Unsilence")
         if justUpdateState {
-            self.log.default("%{public}@", name)
-            self.setState { state in
+            log.default("%{public}@", name)
+            setState { state in
                 state.silencePod = silencePod
                 state.silencePodEnd = silencePodEnd
             }
@@ -3075,7 +3076,8 @@ extension OmniPumpManager: PumpManager {
 
     func updateExpirationReminder(_ intervalBeforeExpiration: TimeInterval?, completion: @escaping (OmniPumpManagerError?) -> Void) {
 
-        guard self.hasActivePod, let podState = state.podState, let expiresAt = podState.expiresAt else {
+        // Must have a paired, non-faulted pod with an expiresAt to configure expiration reminder
+        guard hasPairedNonFaultedPod, let expiresAt = state.podState?.expiresAt else {
             completion(OmniPumpManagerError.noPodPaired)
             return
         }
@@ -3150,10 +3152,11 @@ extension OmniPumpManager: PumpManager {
         return expiration.addingTimeInterval(-.hours(round(offset.hours)))
     }
 
-    // Updates the low reservior reminder value for the current pod
+    // Updates the low reservoir reminder value for the current pod
     func updateLowReservoirReminder(_ value: Int, completion: @escaping (OmniPumpManagerError?) -> Void) {
 
-        guard self.hasActivePod else {
+        // Must have a paired, non-faulted pod to configure alerts
+        guard hasPairedNonFaultedPod else {
             completion(OmniPumpManagerError.noPodPaired)
             return
         }
