@@ -206,7 +206,6 @@ extension PodCommsError: LocalizedError {
         if let peripheralManagerError = error as? PeripheralManagerError {
             switch peripheralManagerError {
             case .cbPeripheralError:
-                print("### Verbose Bluetooth comms error: \(peripheralManagerError.localizedDescription)")
                 return true
             default:
                 break
@@ -215,7 +214,6 @@ extension PodCommsError: LocalizedError {
         if let podProtocolError = error as? PodProtocolError {
             switch podProtocolError {
             case .invalidLTKKey, .pairingException, .messageIOException, .couldNotParseMessageException:
-                print("### Verbose Bluetooth comms error: \(podProtocolError.localizedDescription)")
                 return true
             default:
                 break
@@ -430,7 +428,6 @@ class PodCommsSession: MessageTransportDelegate {
                 if let podCommsError = error as? PodCommsError,
                     case .podNotConnected = podCommsError, case .noCertificateFound = podCommsError
                 {
-                    log.debug("@@@ Restoring lastDeliveryStatusReceived for pre-check error")
                     podState.lastDeliveryStatusReceived = savedLastDeliveryStatusReceived
                 }
                 throw error
@@ -509,8 +506,13 @@ class PodCommsSession: MessageTransportDelegate {
             // Not the first time through, check to see if prime bolus was successfully started
             let status = try getStatus()
             if status.podProgressStatus == .priming || status.podProgressStatus == .primingCompleted {
+                // The prime successfully started, update setupProgress and return remaining wait time
                 podState.setupProgress = .priming
                 return podState.primeFinishTime?.timeIntervalSinceNow ?? primeDuration
+            }
+            guard status.podProgressStatus == .pairingCompleted else {
+                log.error("Trying to prime with unexpected pod progress %{public}@", String(describing: status.podProgressStatus))
+                return 0
             }
         }
 
@@ -1159,15 +1161,15 @@ class PodCommsSession: MessageTransportDelegate {
 
     func recoverUnacknowledgedCommand(using status: StatusResponse) {
         if let pendingCommand = podState.unacknowledgedCommand {
-            self.log.default("Recovering from unacknowledged command %{public}@, status = %{public}@", String(describing: pendingCommand), String(describing: status))
+            log.default("Recovering from unacknowledged command %{public}@, status = %{public}@", String(describing: pendingCommand), String(describing: status))
 
             if status.lastProgrammingMessageSeqNum == pendingCommand.sequence {
-                self.log.default("Unacknowledged command was received by pump")
+                log.default("Unacknowledged command was received by pump")
                 unacknowledgedCommandWasReceived(pendingCommand: pendingCommand, podStatus: status)
             } else if checkCommandAgainstStatus(pendingCommand: pendingCommand, podStatus: status) {
-                self.log.default("Accepted unacknowledged command was received based on pod delivery status of ${public}@", String(describing: status.deliveryStatus))
+                log.default("Accepted unacknowledged command was received based on pod delivery status of %{public}@", String(describing: status.deliveryStatus))
             } else {
-                self.log.default("Unacknowledged command was not received by pump")
+                log.default("Unacknowledged command was not received by pump")
             }
             podState.unacknowledgedCommand = nil
         }
