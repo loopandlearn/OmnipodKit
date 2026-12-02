@@ -450,6 +450,10 @@ class OmniSettingsViewModel: ObservableObject {
         return podCommState == .noPod
     }
 
+    var hasPairedNonFaultedPod: Bool {
+        return pumpManager.hasPairedNonFaultedPod
+    }
+
     var diagnosticCommands: DiagnosticCommands {
         return pumpManager
     }
@@ -617,7 +621,14 @@ extension OmniPumpManager {
         case .noPod:
             return .noPod
         case .activating:
-            return .podActivating
+            if podAttachmentConfirmed {
+                return .podActivating(screen: .insertCannula)
+            } else if state.podState?.readyForCannulaInsertion == true {
+                return .podActivating(screen: .confirmAttachment)
+            } else {
+                // already paired, but need to finish the priming
+                return .podActivating(screen: .pairAndPrime)
+            }
         case .deactivating:
             return .podDeactivating
         case .active:
