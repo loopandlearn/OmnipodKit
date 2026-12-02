@@ -364,11 +364,6 @@ extension OmniPumpManager: ExclusiveDeviceControl {
 extension OmniPumpManager {
 
     /// A faulted pod alarms until it is deactivated, and only the controller holding it can do that.
-    public var failedDeviceDeactivationTitle: String? {
-        guard state.podState?.fault != nil else { return nil }
-        return LocalizedString("Deactivate Pod", comment: "Action that deactivates a faulted pod from the controller holding it")
-    }
-
     /// The pod settings' Deactivate Pod: deactivate, then forget the pod, booking its end here.
     public func deactivateFailedDevice() async throws {
         let error: OmniPumpManagerError? = await withCheckedContinuation { done in
@@ -406,9 +401,6 @@ extension OmniPumpManager: PumpDeliveryOdometer {
     }
 
     public var deliveryPulseUnits: Double { Pod.pulseSize }
-
-    /// A faulted pod delivers nothing more, and its fault carried its last total.
-    public var deliveredUnitsAreFinal: Bool { state.podState?.fault != nil }
 
     /// From the pod's own status, so it includes a bolus another controller started.
     public var bolusUnderWayEndsAt: Date? {
