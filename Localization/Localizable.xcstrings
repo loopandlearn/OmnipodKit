@@ -9688,6 +9688,12 @@
     "Background keep alive enabled using a silent tune. If silent tune is interrupted by other apps, pod keep alive will stop working. The silent tune consumes extra iPhone battery." : {
       "comment" : "Description for PodKeepAlive.silentTune",
       "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le maintien de l'activité en arrière-plan est activé par une sonnerie silencieuse. Si cette sonnerie est interrompue par d'autres applications, le maintien de l'activité s'arrête. La sonnerie silencieuse consomme davantage de batterie sur l'iPhone."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9711,6 +9717,12 @@
     "Background keep alive is off (default)." : {
       "comment" : "Description for PodKeepAlive.disabled",
       "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le maintien de l'activité en arrière-plan est désactivée (par défaut)."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10093,6 +10105,12 @@
     "blue" : {
       "comment" : "Tab color for DASH Pods",
       "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bleu"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13965,6 +13983,12 @@
     "clear" : {
       "comment" : "Tab color for Classic and Omnipod 5 Pods",
       "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "transparent"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
