@@ -439,9 +439,10 @@ extension OmniPumpManager: PumpDeliveryOdometer {
 
 // MARK: - Connect clock
 
-/// CoreBluetooth's connect and disconnect edges, stamped as they happen, so a host polling on a
-/// deferred timer can tell "connected late" from "looked late". Observation only. One per
-/// `BluetoothManager`, so an adopt, release and re-adopt never reads another manager's attempt.
+/// CoreBluetooth's connect and disconnect edges, stamped as they happen, for the take's log lines and
+/// one decision: a release forgets an adopted handle that never connected
+/// (`adoptedHandleThatNeverConnected`). One per `BluetoothManager`, so an adopt, release and re-adopt
+/// never reads another manager's attempt.
 final class ConnectClock {
     private let lock = NSLock()
     private var _lastConnectAt: Date?
