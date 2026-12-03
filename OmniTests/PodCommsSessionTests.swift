@@ -366,4 +366,41 @@ class PodCommsSessionTests: XCTestCase, PodCommsSessionDelegate {
         XCTAssertEqual(2.2, bolus.units, accuracy: 0.01)
     }
 
+    private func recoverUnacknowledgedResume(statusSequence: UInt8, commandSequence: Int) throws {
+        let suspendedAt = Date().addingTimeInterval(.hours(-1))
+        let resumedAt = suspendedAt + .minutes(30)
+        podState.setupProgress = .completed
+        podState.suspendState = .suspended(suspendedAt)
+        let schedule = BasalSchedule(entries: [BasalScheduleEntry(rate: 1, startTime: 0, podType: dashType)])
+        podState.unacknowledgedCommand = .program(.basalProgram(schedule: schedule), commandSequence, resumedAt)
+
+        let session = PodCommsSession(podState: podState, transport: mockTransport, delegate: self)
+        session.mockCurrentDate = resumedAt + .minutes(5)
+        mockTransport.addResponse(StatusResponse(
+            deliveryStatus: .scheduledBasal,
+            podProgressStatus: .aboveFiftyUnits,
+            timeActive: .hours(10),
+            reservoirLevel: Pod.reservoirLevelAboveThresholdMagicNumber,
+            insulinDelivered: 20,
+            bolusNotDelivered: 0,
+            lastProgrammingMessageSeqNum: statusSequence,
+            alerts: AlertSet(slots: [])))
+
+        _ = try session.getStatus()
+
+        let state = try XCTUnwrap(lastPodStateUpdate)
+        XCTAssertNil(state.unacknowledgedCommand)
+        XCTAssertFalse(state.isSuspended)
+        let resume = try XCTUnwrap(state.finalizedDoses.first { $0.doseType == .resume })
+        XCTAssertEqual(resumedAt, resume.startTime)
+    }
+
+    func testUnacknowledgedResumeReceivedRecordsResume() throws {
+        try recoverUnacknowledgedResume(statusSequence: 7, commandSequence: 7)
+    }
+
+    func testUnacknowledgedResumeMatchedByStatusRecordsResume() throws {
+        try recoverUnacknowledgedResume(statusSequence: 6, commandSequence: 7)
+    }
+
 }
