@@ -474,4 +474,10 @@ class PodInfoTests: XCTestCase {
             XCTFail("message decoding threw error: \(error)")
         }
     }
+
+    func testNegativeTimeIntervalStr() {
+        XCTAssertEqual("-1m30s", TimeInterval(-90).timeIntervalStr)
+        XCTAssertEqual("-1h", TimeInterval(-3600).timeIntervalStr)
+        XCTAssertEqual("1m30s", TimeInterval(90).timeIntervalStr)
+    }
 }
