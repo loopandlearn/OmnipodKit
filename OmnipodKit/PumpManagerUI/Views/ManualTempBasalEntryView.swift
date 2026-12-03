@@ -68,15 +68,14 @@ struct ManualTempBasalEntryView: View {
                             value: $rateEntered.withUnit(.internationalUnitsPerHour),
                             unit: .internationalUnitsPerHour,
                             selectableValues: allowedRates,
-                            formatter: Self.rateFormatter.numberFormatter
+                            formatter: Self.rateFormatter.numberFormatter,
+                            accessibilityLabel: LocalizedString("Rate", comment: "Label text for basal rate summary")
                         )
-                        .accessibilityLabel(Text(LocalizedString("Rate", comment: "Label text for basal rate summary")))
 
                         DurationWheelPicker(
                             duration: $durationEntered,
                             selectableDurations: Pod.supportedTempBasalDurations
                         )
-                        .accessibilityLabel(Text(LocalizedString("Duration", comment: "Label for temporary basal duration")))
                     }
                     .frame(height: 216)
                     .alert(isPresented: $showingMissingConfigAlert, content: { missingConfigAlert })
