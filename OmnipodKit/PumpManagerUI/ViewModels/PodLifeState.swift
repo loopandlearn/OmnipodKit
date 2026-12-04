@@ -13,7 +13,7 @@ import LoopKitUI
 
 
 enum PodLifeState {
-    case podActivating
+    case podActivating(screen: OmniUIScreen)
     // Time remaining
     case timeRemaining(timeUntilExpiration: TimeInterval, timeUntilExpirationReminder: TimeInterval)
     // Time since expiry
@@ -96,8 +96,10 @@ enum PodLifeState {
 
     var nextPodLifecycleAction: OmniUIScreen {
         switch self {
-        case .podActivating, .noPod:
+        case .noPod:
             return .pairAndPrime
+        case .podActivating(let screen):
+            return screen // .pairAndPrime, .confirmAttachment or .insertCannula
         default:
             return .deactivate
         }
@@ -105,8 +107,10 @@ enum PodLifeState {
     
     var nextPodLifecycleActionDescription: String {
         switch self {
-        case .podActivating, .noPod:
+        case .noPod:
             return LocalizedString("Pair Pod", comment: "Settings page link description when next lifecycle action is to pair new pod")
+        case .podActivating:
+            return LocalizedString("Finish Setup", comment: "Settings page link description when next lifecycle action is to finish setup")
         case .podDeactivating:
             return LocalizedString("Finish deactivation", comment: "Settings page link description when next lifecycle action is to finish deactivation")
         default:
