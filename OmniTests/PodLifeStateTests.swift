@@ -59,7 +59,7 @@ class PodLifeStateTests: XCTestCase {
     }
 
     func testOtherStatesShowNoTime() {
-        let states: [PodLifeState] = [.podActivating, .expired, .podDeactivating, .noPod]
+        let states: [PodLifeState] = [.podActivating(screen: .pairAndPrime), .expired, .podDeactivating, .noPod]
         for lifeState in states {
             XCTAssertNil(lifeState.daysRemaining)
             XCTAssertNil(lifeState.hoursRemaining)
