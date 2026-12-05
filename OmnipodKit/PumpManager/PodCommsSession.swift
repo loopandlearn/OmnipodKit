@@ -1057,6 +1057,7 @@ class PodCommsSession: MessageTransportDelegate {
                     podState.unfinalizedTempBasal = dose
                 case .resume:
                     podState.suspendState = .resumed(commandDate)
+                    podState.unfinalizedResume = dose
                 default:
                     break
                 }
@@ -1100,6 +1101,7 @@ class PodCommsSession: MessageTransportDelegate {
                 case .resume:
                     if !deliveryStatus.suspended {
                         podState.suspendState = .resumed(commandDate)
+                        podState.unfinalizedResume = dose
                         podStatusMatched = true
                     }
                 default:
