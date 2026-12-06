@@ -409,7 +409,7 @@ public struct PodState: RawRepresentable, Equatable, CustomDebugStringConvertibl
         if var bolus = unfinalizedBolus, !deliveryStatus.bolusing {
             // Due to clock drift or comms delays, boluses can finish earlier than we expect
             if !bolus.isFinished() {
-                bolus.finishTime = date
+                bolus.finish(at: date)
             }
             finalizedDoses.append(bolus)
             unfinalizedBolus = nil
@@ -417,7 +417,7 @@ public struct PodState: RawRepresentable, Equatable, CustomDebugStringConvertibl
 
         if var tempBasal = unfinalizedTempBasal, !deliveryStatus.tempBasalRunning {
             if !tempBasal.isFinished() {
-                tempBasal.finishTime = date
+                tempBasal.finish(at: date)
             }
             finalizedDoses.append(tempBasal)
             unfinalizedTempBasal = nil
