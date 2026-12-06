@@ -74,13 +74,17 @@ public struct UnfinalizedDose: RawRepresentable, Equatable, CustomStringConverti
             duration != nil ? startTime.addingTimeInterval(duration!) : nil
         }
         set {
-            duration = newValue?.timeIntervalSince(startTime)
+            // A clock set back can put the finish before the start
+            duration = newValue.map { max(0, $0.timeIntervalSince(startTime)) }
         }
     }
 
     func progress(at date: Date = Date()) -> Double {
         guard let duration = duration else {
             return 0
+        }
+        guard duration > 0 else {
+            return date >= startTime ? 1 : 0
         }
         let elapsed = -startTime.timeIntervalSince(date)
         return min(elapsed / duration, 1)
@@ -93,7 +97,7 @@ public struct UnfinalizedDose: RawRepresentable, Equatable, CustomStringConverti
 
     // Units per hour
     var rate: Double {
-        guard let duration = duration else {
+        guard let duration = duration, duration > 0 else {
             return 0
         }
         return units / duration.hours
@@ -308,7 +312,8 @@ public struct UnfinalizedDose: RawRepresentable, Equatable, CustomStringConverti
 
         scheduledTempRate = rawValue["scheduledTempRate"] as? Double
 
-        duration = rawValue["duration"] as? Double
+        // Repairs doses saved with a negative duration before finishTime was clamped
+        duration = (rawValue["duration"] as? Double).map { max(0, $0) }
 
         if let automatic = rawValue["automatic"] as? Bool {
             self.automatic = automatic

@@ -8,6 +8,7 @@
 //
 
 import XCTest
+import LoopKit
 @testable import OmnipodKit
 
 class PodStateTests: XCTestCase {
@@ -193,6 +194,42 @@ class PodStateTests: XCTestCase {
 
         XCTAssertEqual(2.2, podState.unfinalizedBolus!.units, accuracy: 0.01)
         XCTAssertEqual(start.addingTimeInterval(.hours(2.2 / rate)).timeIntervalSince1970, podState.unfinalizedBolus!.finishTime!.timeIntervalSince1970, accuracy: 1)
+    }
+
+    func testDosesEndedAfterTheClockIsSetBackHaveNoNegativeDuration() throws {
+        var podState = PodState(address: 521580830, firmwareVersion: "2.7.0", iFirmwareVersion: "2.7.0", lotNo: 139173265, lotSeq: 560313, insulinType: .novolog, podType: dashType, ltk: Data(hexadecimalString: "fedcba98765432100123456789abcdef")!, bleIdentifier: "0000-0000")
+        let now = Date()
+        // Started while the clock was an hour ahead
+        let start = now.addingTimeInterval(.minutes(55))
+        podState.unfinalizedBolus = UnfinalizedDose(doseId: nil, bolusAmount: 0.15, startTime: start, scheduledCertainty: .certain, insulinType: .novolog, automatic: true)
+        podState.unfinalizedTempBasal = UnfinalizedDose(doseId: nil, tempBasalRate: 1, startTime: start, duration: .minutes(30), isHighTemp: true, automatic: true, scheduledCertainty: .certain, insulinType: .novolog)
+
+        let status = try StatusResponse(encodedData: Data(hexadecimalString: "1d19050ec82c08376f9801dc")!)
+        XCTAssertEqual(.scheduledBasal, status.deliveryStatus)
+        podState.updateFromStatusResponse(status, at: now)
+
+        XCTAssertNil(podState.unfinalizedBolus)
+        XCTAssertNil(podState.unfinalizedTempBasal)
+        XCTAssertEqual(2, podState.finalizedDoses.count)
+        for dose in podState.finalizedDoses {
+            XCTAssertEqual(0, dose.duration)
+            let entry = DoseEntry(dose)
+            XCTAssertEqual(entry.startDate, entry.endDate)
+            XCTAssertTrue(entry.programmedUnits.isFinite)
+        }
+    }
+
+    func testDoseSavedWithANegativeDurationIsRestoredWithNone() throws {
+        let start = Date()
+        var raw = UnfinalizedDose(doseId: nil, bolusAmount: 0.15, startTime: start, scheduledCertainty: .certain, insulinType: .novolog, automatic: true).rawValue
+        raw["duration"] = -3334.3
+
+        let dose = try XCTUnwrap(UnfinalizedDose(rawValue: raw))
+
+        XCTAssertEqual(0, dose.duration)
+        XCTAssertEqual(start, dose.finishTime)
+        XCTAssertEqual(0, dose.rate)
+        XCTAssertTrue(dose.isFinished(at: start))
     }
 
     func testCancelDoesNotSubtractBolusNotDeliveredTwice() {
