@@ -61,7 +61,7 @@ public struct UnfinalizedDose: RawRepresentable, Equatable, CustomStringConverti
     public var automatic: Bool // Tracks if this dose was issued automatically or manually
     var scheduledUnits: Double? // Tracks the scheduled units, as boluses may be canceled before finishing, at which point units would reflect actual delivered volume.
     var scheduledTempRate: Double? // Tracks the original temp rate, as during finalization the units are discretized to pump pulses, changing the actual rate
-    let startTime: Date
+    private(set) var startTime: Date
     var duration: TimeInterval?
     var scheduledCertainty: ScheduledCertainty
     var isHighTemp: Bool =
@@ -74,8 +74,26 @@ public struct UnfinalizedDose: RawRepresentable, Equatable, CustomStringConverti
             duration != nil ? startTime.addingTimeInterval(duration!) : nil
         }
         set {
-            // A clock set back can put the finish before the start
-            duration = newValue.map { max(0, $0.timeIntervalSince(startTime)) }
+            duration = newValue?.timeIntervalSince(startTime)
+        }
+    }
+
+    /// Ends the dose at `date`, which can be before the start if the phone clock was set back after the dose
+    /// began. When and how much was delivered is then unknown, so count the most insulin it could have
+    /// delivered, as late as possible: all of a bolus or high temp, ending at `date`, and none of the
+    /// reduction from a low temp.
+    mutating func finish(at date: Date) {
+        guard date < startTime else {
+            finishTime = date
+            return
+        }
+        if doseType == .tempBasal && !isHighTemp {
+            startTime = date
+            duration = 0
+        } else {
+            let fullDuration = max(0, duration ?? 0)
+            startTime = date.addingTimeInterval(-fullDuration)
+            duration = fullDuration
         }
     }
 
@@ -312,8 +330,7 @@ public struct UnfinalizedDose: RawRepresentable, Equatable, CustomStringConverti
 
         scheduledTempRate = rawValue["scheduledTempRate"] as? Double
 
-        // Repairs doses saved with a negative duration before finishTime was clamped
-        duration = (rawValue["duration"] as? Double).map { max(0, $0) }
+        duration = rawValue["duration"] as? Double
 
         if let automatic = rawValue["automatic"] as? Bool {
             self.automatic = automatic
@@ -337,6 +354,20 @@ public struct UnfinalizedDose: RawRepresentable, Equatable, CustomStringConverti
 
         if let doseIdString = (rawValue["doseId"] ?? rawValue["decisionId"]) as? String {
             self.doseId = UUID(uuidString: doseIdString)
+        }
+
+        // Saved by earlier versions, which ended a dose before its start after the clock was set back
+        if let savedDuration = duration, savedDuration < 0 {
+            let finishedAt = startTime.addingTimeInterval(savedDuration)
+            switch doseType {
+            case .bolus:
+                duration = units / Pod.bolusDeliveryRate
+            case .tempBasal:
+                duration = .minutes(30)
+            default:
+                duration = 0
+            }
+            finish(at: finishedAt)
         }
     }
 
