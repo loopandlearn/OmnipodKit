@@ -72,7 +72,6 @@ extension OmniPumpManagerState {
         let measured = shared.podState?.lastInsulinMeasurements
         return SharedPluginConfiguration(managerIdentifier: managerIdentifier,
                                          asOf: measured?.validTime ?? Date(),
-                                         deliveredUnits: measured?.delivered,
                                          state: shared.rawValue)
     }
 

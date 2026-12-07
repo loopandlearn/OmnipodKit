@@ -97,8 +97,7 @@ final class DeviceHandoffTests: XCTestCase {
         XCTAssertEqual(transport?["eapSeq"] as? Int, 41, "the pod resyncs the EAP sequence; it still travels")
         XCTAssertEqual(transport?["messageNumber"] as? Int, 3)
         XCTAssertNotNil(pod?["unfinalizedBolus"], "in-flight doses travel with the export")
-        XCTAssertEqual(configuration.deliveredUnits, 12.35)
-        XCTAssertEqual(configuration.asOf, measuredAt, "the total is as of its reading")
+        XCTAssertEqual(configuration.asOf, measuredAt, "the export is as of the pod's last reading")
     }
 
     // MARK: - Adopt
@@ -119,6 +118,10 @@ final class DeviceHandoffTests: XCTestCase {
         XCTAssertNil(pod.unacknowledgedCommand)
         XCTAssertNil(pod.bleMessageTransportState.ck, "no session falls through from the exporter")
         XCTAssertNil(pod.bleMessageTransportState.noncePrefix)
+
+        // The delivered total travels in the pod's own state, with the time it was read.
+        XCTAssertEqual(pod.lastInsulinMeasurements?.delivered, 12.35)
+        XCTAssertEqual(pod.lastInsulinMeasurements?.validTime, measuredAt)
 
         // The same dose reported under the same identity, from either manager.
         let theirs = NewPumpEvent(try XCTUnwrap(exporter.podState?.unfinalizedBolus))
