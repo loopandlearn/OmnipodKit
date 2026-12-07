@@ -234,12 +234,18 @@ class PodCommsSession: MessageTransportDelegate {
     /// Sets the podState's deliveryStoppedAt if not already set or it is
     /// later than the computed actual stopped time using the podTime.
     private func setDeliveryStoppedAt(podTime: TimeInterval?) {
-        let computedStoppedAt: Date
+        var computedStoppedAt: Date
         if let podTime = podTime, let expiresAt = podState.expiresAt {
             /// Use expiresAt which slides with pod clock skew to compute an adjusted activatedAt
             /// which can be then be used to compute the actual stopped at time based on pod time.
             let adjustedActivatedAt = expiresAt - Pod.nominalPodLife
             computedStoppedAt = adjustedActivatedAt + podTime
+            /// The pod was still delivering when it last answered, so delivery can't have stopped before that.
+            /// A stop time before a temp basal or resume the pod then accepted would date the suspend ahead
+            /// of that dose, and the later dose would read as delivery having started again.
+            if let lastAnswer = podState.podTimeUpdated, lastAnswer > computedStoppedAt {
+                computedStoppedAt = min(lastAnswer, currentDate)
+            }
         } else {
             computedStoppedAt = currentDate
         }
