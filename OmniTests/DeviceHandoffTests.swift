@@ -225,6 +225,64 @@ final class DeviceHandoffTests: XCTestCase {
         XCTAssertNil(adopted.unfinalizedBolus, "a bolus the adopter did not command gets no identity of its own")
     }
 
+    // MARK: - Coming back from another controller
+
+    /// The other controller's copy of the same pod after it ran it: faulted, more delivered, its own
+    /// records finished, its own handle.
+    func makeReportedPod(from released: OmniPumpManagerState) throws -> PodState {
+        var watch = try adopt(export(released), localState: watchLocalState)
+        var pod = try XCTUnwrap(watch.podState)
+        let fault = try PodInfoResponse(encodedData: Data(hexadecimalString: "0216020d0000000508001800640000006900001900000000")!)
+        pod.fault = try XCTUnwrap(fault.podInfo as? DetailedStatus)
+        pod.lastInsulinMeasurements = PodInsulinMeasurements(insulinDelivered: 14.05, reservoirLevel: nil, validTime: Date())
+        pod.finalizedDoses = [UnfinalizedDose(suspendStartTime: Date(), scheduledCertainty: .certain)]
+        pod.unfinalizedTempBasal = UnfinalizedDose(doseId: nil, tempBasalRate: 1, startTime: Date(), duration: .minutes(30),
+                                                   isHighTemp: false, automatic: true, scheduledCertainty: .certain, insulinType: .novolog)
+        watch.updatePodStateFromPodComms(pod)
+        // As it travels: through the other controller's export.
+        return try XCTUnwrap(OmniPumpManagerState(rawValue: export(watch).state)?.podState)
+    }
+
+    func testSyncTakesTheOtherControllersFactsAboutThePod() throws {
+        var state = makeState()
+        state.releaseControl()
+        let ours = try XCTUnwrap(state.podState)
+
+        let synced = ours.synced(from: try makeReportedPod(from: state))
+
+        XCTAssertNotNil(synced.fault, "the fault the other controller read")
+        XCTAssertEqual(14.05, try XCTUnwrap(synced.lastInsulinMeasurements).delivered, accuracy: 0.001)
+        XCTAssertTrue(synced.sharedWithAnotherController)
+    }
+
+    func testSyncKeepsWhatIsThisControllersOwn() throws {
+        var pod = makePodState()
+        let ownRecord = UnfinalizedDose(doseId: nil, bolusAmount: 0.5, startTime: Date(timeIntervalSinceNow: -600),
+                                        scheduledCertainty: .certain, insulinType: .novolog)
+        pod.finalizedDoses = [ownRecord]
+        var state = makeState(pod: pod)
+        state.releaseControl()
+        let ours = try XCTUnwrap(state.podState)
+
+        let synced = ours.synced(from: try makeReportedPod(from: state))
+
+        XCTAssertEqual(ours.bleIdentifier, synced.bleIdentifier, "this controller's handle, not the other's")
+        XCTAssertEqual(ours.bleMessageTransportState, synced.bleMessageTransportState, "and its own session")
+        XCTAssertEqual([ownRecord], synced.finalizedDoses, "its finished records not yet stored, and none of the other's")
+    }
+
+    func testSyncBooksNothing() throws {
+        var state = makeState()
+        state.releaseControl()
+        let ours = try XCTUnwrap(state.podState)
+
+        let synced = ours.synced(from: try makeReportedPod(from: state))
+
+        XCTAssertNil(synced.unfinalizedBolus, "this controller's frozen copy is dead")
+        XCTAssertNil(synced.unfinalizedTempBasal, "and the other controller's records carry its own")
+        XCTAssertTrue(synced.dosesToStore.isEmpty)
+    }
+
     // MARK: - Release and take
 
     func testReleaseHandsInFlightDosesToTheOtherController() {

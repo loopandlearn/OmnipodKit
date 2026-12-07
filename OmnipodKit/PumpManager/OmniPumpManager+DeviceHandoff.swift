@@ -359,29 +359,77 @@ extension OmniPumpManager: ExclusiveDeviceControl {
     }
 }
 
-// MARK: - Ending a faulted pod
+// MARK: - Coming back from another controller
 
 extension OmniPumpManager {
 
-    /// A faulted pod alarms until it is deactivated, and only the controller holding it can do that.
-    /// The pod settings' Deactivate Pod: deactivate, then forget the pod, booking its end here.
-    public func deactivateFailedDevice() async throws {
-        try await deactivateAndForgetPod()
+    /// The other controller's latest export, taken on while control is released here. The same pod:
+    /// this copy takes its facts (fault, delivered total, alerts, times); a fault it brings is
+    /// alerted here like one this controller read. No pod: the other controller ended it and booked
+    /// its last delivery, so it is forgotten here without booking a discard. Nothing is booked
+    /// either way.
+    public func syncDeviceState(from configuration: SharedDeviceConfiguration) async {
+        guard state.podConnectionReleased, configuration.managerIdentifier == pluginIdentifier,
+              let ours = state.podState,
+              let shared = OmniPumpManagerState(rawValue: configuration.state) else { return }
+        guard let reported = shared.podState else {
+            (podComms as? BlePodComms)?.resolveAfterForeignControl(dropInFlight: state.inFlightDosesInheritedAway)
+            setState { state in
+                state.podConnectionReleased = false
+                state.inFlightDosesInheritedAway = false
+            }
+            omnipodLogDeviceEvent("[release] the other controller reports no pod; forgotten here")
+            await withCheckedContinuation { done in
+                DispatchQueue.main.async { self.forgetPod(bookingDiscardedDosing: false) { done.resume() } }
+            }
+            return
+        }
+        guard AcceptedEapSqn.identity(of: reported) == AcceptedEapSqn.identity(of: ours) else {
+            omnipodLogDeviceEvent("[release] the other controller reports a different pod; this copy is kept")
+            return
+        }
+        podComms.syncAfterForeignControl(from: reported)
+        setState { $0.inFlightDosesInheritedAway = false }
+        omnipodLogDeviceEvent("[release] pod state brought up to date from the other controller's report")
     }
+}
 
-    /// The controller that ended the pod booked its last delivery: this copy's in-flight doses are
-    /// dropped as at a take-back, and the pod is forgotten without booking a discard.
-    public func forgetDeviceDeactivatedElsewhere() async {
-        guard state.podState != nil, state.podConnectionReleased else { return }
-        (podComms as? BlePodComms)?.resolveAfterForeignControl(dropInFlight: state.inFlightDosesInheritedAway)
-        setState { state in
-            state.podConnectionReleased = false
-            state.inFlightDosesInheritedAway = false
+extension PodState {
+
+    /// This controller's copy of the pod brought up to date from another controller's report of the
+    /// same pod. Kept from this copy: what is this controller's own (handle, session, the stop after
+    /// a foreign session, a pending command) and its finished doses not yet stored. In-flight doses
+    /// are in neither: the other controller's records carry them, and the pod's status says what
+    /// still runs.
+    func synced(from reported: PodState) -> PodState {
+        var pod = reported.sharedFacts
+        pod.bleIdentifier = bleIdentifier
+        pod.bleMessageTransportState = bleMessageTransportState
+        pod.unacknowledgedCommand = unacknowledgedCommand
+        pod.lastDeliveryStatusReceived = lastDeliveryStatusReceived
+        pod.untrackedDeliveryIsForeign = untrackedDeliveryIsForeign
+        pod.expectsSessionResync = expectsSessionResync
+        pod.foreignSessionDetectedAt = foreignSessionDetectedAt
+        pod.refusesSessions = refusesSessions
+        pod.sharedWithAnotherController = true
+        pod.finalizedDoses = finalizedDoses
+        pod.unfinalizedBolus = nil
+        pod.unfinalizedTempBasal = nil
+        pod.unfinalizedSuspend = nil
+        pod.unfinalizedResume = nil
+        return pod
+    }
+}
+
+extension PodComms {
+
+    /// See PodState.synced(from:). Safe to lock: called only while released, when no session can run.
+    func syncAfterForeignControl(from reported: PodState) {
+        podStateLock.lock()
+        if let ours = podState {
+            podState = ours.synced(from: reported)
         }
-        omnipodLogDeviceEvent("[release] the pod was deactivated by another controller; forgotten here")
-        await withCheckedContinuation { done in
-            DispatchQueue.main.async { self.forgetPod(bookingDiscardedDosing: false) { done.resume() } }
-        }
+        podStateLock.unlock()
     }
 }
 
