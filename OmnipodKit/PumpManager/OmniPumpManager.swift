@@ -103,8 +103,6 @@ public class OmniPumpManager: RileyLinkPumpManager {
     // The displayed Insulin Pump name in Loop Settings and in the Pump Settings view
     public var localizedTitle: String
 
-    static let podAlarmNotificationIdentifier = "Omni:\(LoopNotificationCategory.pumpFault.rawValue)"
-
     private lazy var cancellables = Set<AnyCancellable>()
 
     private var rileylinkConnected: Bool = false
@@ -1251,6 +1249,16 @@ extension OmniPumpManager {
 
         if let podState = state.podState {
             reportPodEnded(podState)
+        }
+
+        // The pod's fault alert and its repeating reminder go with the pod.
+        if let fault = state.podState?.fault {
+            let retracted = Self.podFaultAlertIdentifiers(managerIdentifier: pluginIdentifier, fault: fault)
+            pumpDelegate.notify { delegate in
+                for identifier in retracted {
+                    await delegate?.retractAlert(identifier: identifier)
+                }
+            }
         }
 
         self.podComms.forgetPod()
@@ -3436,13 +3444,70 @@ extension OmniPumpManager: PumpManager {
                                      type: .alarm)
             try? await delegate?.pumpManager(self, hasNewPumpEvents: [event], lastReconciliation: self.lastSync, replacePendingEvents: false)
 
-            let content = Alert.Content(title: fault.faultEventCode.notificationTitle,
-                                        body: fault.faultEventCode.notificationBody,
-                                        acknowledgeActionButtonLabel: LocalizedString("OK", comment: "Alert acknowledgment OK button"))
-            await delegate?.issueAlert(Alert(identifier: Alert.Identifier(managerIdentifier: OmniPumpManager.podAlarmNotificationIdentifier,
-                                                                    alertIdentifier: fault.faultEventCode.description),
-                                       foregroundContent: content, backgroundContent: content,
-                                       trigger: .immediate))
+            // The alert now, and a repeating reminder that keeps its Deactivate Pod action in reach
+            // until the pod is forgotten, as the suspend-ended alert repeats.
+            await delegate?.issueAlert(Self.podFaultAlert(managerIdentifier: self.pluginIdentifier, fault: fault, repeating: false))
+            await delegate?.issueAlert(Self.podFaultAlert(managerIdentifier: self.pluginIdentifier, fault: fault, repeating: true))
+        }
+    }
+
+    // MARK: - Pod fault alert
+
+    /// The fault alert's action that deactivates the pod, as the pod settings' Deactivate Pod does.
+    static let deactivatePodAlertAction = "deactivatePod"
+
+    /// How often the fault alert's reminder repeats until the faulted pod is forgotten.
+    static let podFaultAlertRepeatInterval: TimeInterval = .minutes(15)
+
+    static let podDeactivationFailedAlertIdentifier = "podDeactivationFailed"
+
+    /// The pod's fault alarm, with the action that ends it. Filed under the manager's own identifier,
+    /// so the host passes the looper's choice to `handleAlertAction`. The repeating reminder is the
+    /// same alert under its own identifier.
+    static func podFaultAlert(managerIdentifier: String, fault: DetailedStatus, repeating: Bool) -> Alert {
+        let content = Alert.Content(title: fault.faultEventCode.notificationTitle,
+                                    body: fault.faultEventCode.notificationBody,
+                                    actions: [
+                                        Alert.UserAlertAction(label: LocalizedString("OK", comment: "Alert acknowledgment OK button"),
+                                                              identifier: "acknowledge"),
+                                        Alert.UserAlertAction(label: LocalizedString("Deactivate Pod", comment: "Pod fault alert action that deactivates the pod"),
+                                                              identifier: deactivatePodAlertAction, style: .destructive),
+                                    ])
+        let alertIdentifier = fault.faultEventCode.description + (repeating ? "-repeating" : "")
+        return Alert(identifier: Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: alertIdentifier),
+                     foregroundContent: content, backgroundContent: content,
+                     trigger: repeating ? .repeating(repeatInterval: podFaultAlertRepeatInterval) : .immediate)
+    }
+
+    /// Every alert a faulted pod can have showing or scheduled: retracted when the pod is forgotten.
+    static func podFaultAlertIdentifiers(managerIdentifier: String, fault: DetailedStatus) -> [Alert.Identifier] {
+        [podFaultAlert(managerIdentifier: managerIdentifier, fault: fault, repeating: false).identifier,
+         podFaultAlert(managerIdentifier: managerIdentifier, fault: fault, repeating: true).identifier,
+         Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: podDeactivationFailedAlertIdentifier)]
+    }
+
+    /// Told when the fault alert's Deactivate Pod failed, with the action to try it again.
+    static func podDeactivationFailedAlert(managerIdentifier: String, error: Error) -> Alert {
+        let content = Alert.Content(title: LocalizedString("Pod Not Deactivated", comment: "Alert title when deactivating the pod from its fault alert failed"),
+                                    body: error.localizedDescription,
+                                    actions: [
+                                        Alert.UserAlertAction(label: LocalizedString("OK", comment: "Alert acknowledgment OK button"),
+                                                              identifier: "acknowledge"),
+                                        Alert.UserAlertAction(label: LocalizedString("Try Again", comment: "Alert action that tries again to deactivate the faulted pod"),
+                                                              identifier: deactivatePodAlertAction, style: .destructive),
+                                    ])
+        return Alert(identifier: Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: podDeactivationFailedAlertIdentifier),
+                     foregroundContent: content, backgroundContent: content, trigger: .immediate)
+    }
+
+    /// The pod settings' Deactivate Pod: deactivate, then forget the pod, booking its end here.
+    func deactivateAndForgetPod() async throws {
+        let error: OmniPumpManagerError? = await withCheckedContinuation { done in
+            DispatchQueue.main.async { self.deactivatePod { done.resume(returning: $0) } }
+        }
+        if let error { throw error }
+        await withCheckedContinuation { done in
+            DispatchQueue.main.async { self.forgetPod { done.resume() } }
         }
     }
 
@@ -3599,6 +3664,22 @@ extension OmniPumpManager: AlertSoundVendor {
 // MARK: - AlertResponder implementation
 
 extension OmniPumpManager {
+    /// The fault alert's Deactivate Pod. Only a faulted pod: an alert left over from an earlier pod
+    /// ends nothing on a working one. A failure is told in an alert of its own, since the host gets
+    /// no error; that alert offers the same action again.
+    public func handleAlertAction(actionIdentifier: String, from alert: Alert) async throws {
+        guard actionIdentifier == Self.deactivatePodAlertAction, state.podState?.fault != nil else { return }
+        do {
+            try await deactivateAndForgetPod()
+        } catch {
+            log.error("Deactivating the pod from its fault alert failed: %{public}@", String(describing: error))
+            let failed = Self.podDeactivationFailedAlert(managerIdentifier: pluginIdentifier, error: error)
+            pumpDelegate.notify { delegate in
+                await delegate?.issueAlert(failed)
+            }
+        }
+    }
+
     public func acknowledgeAlert(alertIdentifier: Alert.AlertIdentifier) async throws {
         guard self.hasActivePod else {
             return

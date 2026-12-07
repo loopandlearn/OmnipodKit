@@ -51503,6 +51503,9 @@
         }
       }
     },
+    "Pod Not Deactivated" : {
+      "comment" : "Alert title when deactivating the pod from its fault alert failed"
+    },
     "Pod Occlusion" : {
       "comment" : "Error message for reservoir view when pod occlusion checks failed\nStatus highlight message for occlusion alarm.",
       "extractionState" : "manual",
@@ -71921,6 +71924,9 @@
           }
         }
       }
+    },
+    "Try Again" : {
+      "comment" : "Alert action that tries again to deactivate the faulted pod"
     },
     "Turn bluetooth on" : {
       "comment" : "recoverySuggestion for BluetoothManagerError.bluetoothNotAvailable(.poweredOff)",

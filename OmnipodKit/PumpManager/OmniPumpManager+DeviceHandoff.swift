@@ -366,13 +366,7 @@ extension OmniPumpManager {
     /// A faulted pod alarms until it is deactivated, and only the controller holding it can do that.
     /// The pod settings' Deactivate Pod: deactivate, then forget the pod, booking its end here.
     public func deactivateFailedDevice() async throws {
-        let error: OmniPumpManagerError? = await withCheckedContinuation { done in
-            DispatchQueue.main.async { self.deactivatePod { done.resume(returning: $0) } }
-        }
-        if let error { throw error }
-        await withCheckedContinuation { done in
-            DispatchQueue.main.async { self.forgetPod { done.resume() } }
-        }
+        try await deactivateAndForgetPod()
     }
 
     /// The controller that ended the pod booked its last delivery: this copy's in-flight doses are

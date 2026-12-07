@@ -542,6 +542,46 @@ final class DeviceHandoffTests: XCTestCase {
         XCTAssertEqual(pod.localizedFaultDescription, "Pod Error")
     }
 
+    // MARK: - The fault alert's Deactivate Pod
+
+    func testTheFaultAlertOffersDeactivatePod() throws {
+        let fault = try XCTUnwrap(faulted(code: 0x14).fault)
+        let alert = OmniPumpManager.podFaultAlert(managerIdentifier: "Omni", fault: fault, repeating: false)
+
+        XCTAssertEqual(alert.identifier.managerIdentifier, "Omni", "the manager's own, so the host finds it as the responder")
+        XCTAssertEqual(alert.trigger, .immediate)
+        XCTAssertEqual(alert.backgroundContent.title, "Occlusion Detected")
+        XCTAssertEqual(alert.backgroundContent.actions.map(\.identifier), ["acknowledge", OmniPumpManager.deactivatePodAlertAction])
+        XCTAssertEqual(alert.backgroundContent.actions.last?.label, "Deactivate Pod")
+        XCTAssertEqual(alert.backgroundContent.actions.last?.style, .destructive)
+        XCTAssertEqual(alert.foregroundContent, alert.backgroundContent)
+    }
+
+    func testTheFaultAlertRepeatsUnderItsOwnIdentifierUntilThePodIsForgotten() throws {
+        let fault = try XCTUnwrap(faulted(code: 0x14).fault)
+        let alert = OmniPumpManager.podFaultAlert(managerIdentifier: "Omni", fault: fault, repeating: false)
+        let reminder = OmniPumpManager.podFaultAlert(managerIdentifier: "Omni", fault: fault, repeating: true)
+
+        XCTAssertEqual(reminder.trigger, .repeating(repeatInterval: OmniPumpManager.podFaultAlertRepeatInterval))
+        XCTAssertNotEqual(reminder.identifier, alert.identifier, "dismissing the alert leaves the reminder scheduled")
+        XCTAssertEqual(reminder.identifier.managerIdentifier, "Omni")
+        XCTAssertEqual(reminder.backgroundContent, alert.backgroundContent, "the same words and the same Deactivate Pod")
+
+        // Forgetting the pod retracts all it can have showing or scheduled.
+        let failed = OmniPumpManager.podDeactivationFailedAlert(managerIdentifier: "Omni", error: OmniPumpManagerError.noPodPaired)
+        XCTAssertEqual(Set(OmniPumpManager.podFaultAlertIdentifiers(managerIdentifier: "Omni", fault: fault)),
+                       [alert.identifier, reminder.identifier, failed.identifier])
+    }
+
+    func testAFailedDeactivationSaysWhyAndOffersItAgain() {
+        let alert = OmniPumpManager.podDeactivationFailedAlert(managerIdentifier: "Omni", error: OmniPumpManagerError.noPodPaired)
+        XCTAssertEqual(alert.identifier.managerIdentifier, "Omni")
+        XCTAssertEqual(alert.backgroundContent.title, "Pod Not Deactivated")
+        XCTAssertEqual(alert.backgroundContent.body, OmniPumpManagerError.noPodPaired.localizedDescription)
+        XCTAssertEqual(alert.backgroundContent.actions.map(\.identifier), ["acknowledge", OmniPumpManager.deactivatePodAlertAction])
+        XCTAssertEqual(alert.backgroundContent.actions.last?.label, "Try Again")
+    }
+
     // MARK: -
 
     func status(_ deliveryStatus: DeliveryStatus, bolusNotDelivered: Double = 0) -> StatusResponse {
