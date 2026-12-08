@@ -3506,6 +3506,13 @@ extension OmniPumpManager: PumpManager {
             DispatchQueue.main.async { self.deactivatePod { done.resume(returning: $0) } }
         }
         if let error { throw error }
+        // The deactivation reports from inside its session, and the status read queued at its connection
+        // runs next. Forgetting the pod now would cut that read off and hold the main thread on the pod's
+        // state until the read gave up, while the read waited on the main thread to store doses. The pod
+        // settings leave a tap between the two steps; here the queued sessions end first.
+        await withCheckedContinuation { done in
+            self.podComms.afterQueuedSessions { done.resume() }
+        }
         await withCheckedContinuation { done in
             DispatchQueue.main.async { self.forgetPod { done.resume() } }
         }

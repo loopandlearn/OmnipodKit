@@ -866,6 +866,14 @@ extension PeripheralManager {
         })
     }
 
+    /// Runs the block after the sessions already queued, through the same two queues, without
+    /// connecting to the pod or configuring it.
+    func afterQueuedSessions(_ block: @escaping () -> Void) {
+        sessionQueue.addOperation { [queue] in
+            queue.async(execute: block)
+        }
+    }
+
     /// Connect-on-demand: after a session goes idle, if no further session is queued, disconnect
     /// the pod so it's left "normally disconnected" (and advertising/observable) between commands.
     /// The delay is kept SHORT (see `BluetoothManager.idleDisconnectSeconds`) so a background heartbeat-wake

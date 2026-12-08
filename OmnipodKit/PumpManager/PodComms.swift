@@ -105,6 +105,12 @@ class PodComms: CustomDebugStringConvertible {
         podStateLock.unlock()
     }
 
+    /// Calls back once the sessions already queued have ended, so what follows meets none of them.
+    /// Here nothing is queued behind a session.
+    func afterQueuedSessions(_ block: @escaping () -> Void) {
+        block()
+    }
+
     func forgetPod() {
         podStateLock.lock()
         podState?.resolveAnyPendingCommandWithUncertainty()
