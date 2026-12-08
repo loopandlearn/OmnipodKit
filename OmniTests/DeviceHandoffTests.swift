@@ -53,16 +53,16 @@ final class DeviceHandoffTests: XCTestCase {
         return state
     }
 
-    func export(_ state: OmniPumpManagerState) -> SharedDeviceConfiguration {
+    func export(_ state: OmniPumpManagerState) -> SharedPluginConfiguration {
         state.sharedConfiguration(managerIdentifier: "Omni")
     }
 
-    func adopt(_ configuration: SharedDeviceConfiguration, localState: [String: Any]? = nil) throws -> OmniPumpManagerState {
+    func adopt(_ configuration: SharedPluginConfiguration, localState: [String: Any]? = nil) throws -> OmniPumpManagerState {
         let raw = try XCTUnwrap(OmniPumpManager.adoptedRawState(from: configuration, localState: localState))
         return try XCTUnwrap(OmniPumpManagerState(rawValue: raw))
     }
 
-    func exportedPod(_ configuration: SharedDeviceConfiguration) -> [String: Any]? {
+    func exportedPod(_ configuration: SharedPluginConfiguration) -> [String: Any]? {
         configuration.state["podState"] as? [String: Any]
     }
 
@@ -105,7 +105,7 @@ final class DeviceHandoffTests: XCTestCase {
 
     func testAdoptRoundTripsIdentityKeysAndInFlightDoses() throws {
         let exporter = makeState()
-        let configuration = try XCTUnwrap(SharedDeviceConfiguration(rawValue: export(exporter).rawValue))
+        let configuration = try XCTUnwrap(SharedPluginConfiguration(rawValue: export(exporter).rawValue))
 
         let adopter = try adopt(configuration)
         let pod = try XCTUnwrap(adopter.podState)
@@ -164,7 +164,7 @@ final class DeviceHandoffTests: XCTestCase {
         XCTAssertTrue(OmniPumpManager.takeControlNeedsSearch(adopting: export(makeState()), localState: nil))
         XCTAssertFalse(OmniPumpManager.takeControlNeedsSearch(adopting: export(makeState()), localState: watchLocalState))
         XCTAssertFalse(OmniPumpManager.takeControlNeedsSearch(
-            adopting: SharedDeviceConfiguration(managerIdentifier: "Omni", asOf: Date(), state: [:]), localState: nil))
+            adopting: SharedPluginConfiguration(managerIdentifier: "Omni", asOf: Date(), state: [:]), localState: nil))
     }
 
     /// What `releaseControl()` does with an unproven handle, through the pod comms as it does it.

@@ -26,7 +26,7 @@ public struct OmniPumpManagerState: RawRepresentable, Equatable {
     /// so a relaunch does not take it back.
     var podConnectionReleased: Bool = false
 
-    /// Built from another controller's export (DeviceConfigurationSharing).
+    /// Built from another controller's export (PluginConfigurationSharing).
     var configuredByAnotherController: Bool = false
 
     /// Control was released with a bolus or temp basal in flight. The other controller owns those

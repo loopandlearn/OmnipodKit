@@ -192,8 +192,8 @@ public class OmniPumpManager: RileyLinkPumpManager {
         deviceProvider.delegate = self
     }
 
-    /// DeviceConfigurationSharing: build from another controller's export (+DeviceHandoff).
-    public required convenience init?(adopting configuration: SharedDeviceConfiguration, localState: [String: Any]?) {
+    /// PluginConfigurationSharing: build from another controller's export (+DeviceHandoff).
+    public required convenience init?(adopting configuration: SharedPluginConfiguration, localState: [String: Any]?) {
         guard let rawState = OmniPumpManager.adoptedRawState(from: configuration, localState: localState) else {
             return nil
         }
