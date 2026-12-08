@@ -75,6 +75,17 @@ extension OmniPumpManagerState {
                                          state: shared.rawValue)
     }
 
+    /// The report for the controller that released the pod: the pod's facts alone, without keys.
+    /// No pod: an empty state.
+    func stateReport(managerIdentifier: String) -> DeviceStateReport {
+        DeviceStateReport(managerIdentifier: managerIdentifier,
+                          asOf: podState?.lastInsulinMeasurements?.validTime ?? Date(),
+                          state: podState.map { [OmniPumpManagerState.reportedPodKey: $0.reportedFacts.rawValue] } ?? [:])
+    }
+
+    /// The pod in another controller's report: nil when it reports none.
+    static let reportedPodKey = "podState"
+
     /// Another controller's shared state as this one's: in-flight doses keep the exporter's
     /// identities, and delivery this controller did not command is not booked.
     func adopted(handle: String?) -> OmniPumpManagerState {
@@ -127,6 +138,18 @@ extension PodState {
         pod.bleMessageTransportState = BleMessageTransportState(ck: nil, noncePrefix: nil,
                                                                 eapSeq: bleMessageTransportState.eapSeq,
                                                                 messageNumber: bleMessageTransportState.messageNumber)
+        return pod
+    }
+
+    /// The pod as reported to the controller that released it: `sharedFacts` without the keys and
+    /// session counters, which that controller kept.
+    var reportedFacts: PodState {
+        var pod = sharedFacts
+        pod.ltk = nil
+        pod.signingKey = nil
+        pod.nonceState = nil
+        pod.bleMessageTransportState = BleMessageTransportState()
+        pod.erosMessageTransportState = ErosMessageTransportState()
         return pod
     }
 
@@ -362,16 +385,21 @@ extension OmniPumpManager: ExclusiveDeviceControl {
 
 extension OmniPumpManager {
 
-    /// The other controller's latest export, taken on while control is released here. The same pod:
+    /// What this controller knows of the pod while it holds it, for the controller that released
+    /// it: the pod's facts (fault, delivered total, alerts, times) without its keys.
+    public func exportStateReport() -> DeviceStateReport {
+        state.stateReport(managerIdentifier: pluginIdentifier)
+    }
+
+    /// The other controller's latest report, taken on while control is released here. The same pod:
     /// this copy takes its facts (fault, delivered total, alerts, times); a fault it brings is
     /// alerted here like one this controller read. No pod: the other controller ended it and booked
     /// its last delivery, so it is forgotten here without booking a discard. Nothing is booked
     /// either way.
-    public func syncDeviceState(from configuration: SharedPluginConfiguration) async {
-        guard state.podConnectionReleased, configuration.managerIdentifier == pluginIdentifier,
-              let ours = state.podState,
-              let shared = OmniPumpManagerState(rawValue: configuration.state) else { return }
-        guard let reported = shared.podState else {
+    public func syncDeviceState(from report: DeviceStateReport) async {
+        guard state.podConnectionReleased, report.managerIdentifier == pluginIdentifier,
+              let ours = state.podState else { return }
+        guard let reportedRaw = report.state[OmniPumpManagerState.reportedPodKey] as? PodState.RawValue else {
             (podComms as? BlePodComms)?.resolveAfterForeignControl(dropInFlight: state.inFlightDosesInheritedAway)
             setState { state in
                 state.podConnectionReleased = false
@@ -381,6 +409,10 @@ extension OmniPumpManager {
             await withCheckedContinuation { done in
                 DispatchQueue.main.async { self.forgetPod(bookingDiscardedDosing: false) { done.resume() } }
             }
+            return
+        }
+        guard let reported = PodState(rawValue: reportedRaw) else {
+            omnipodLogDeviceEvent("[release] the other controller's report could not be read; this copy is kept")
             return
         }
         guard AcceptedEapSqn.identity(of: reported) == AcceptedEapSqn.identity(of: ours) else {
@@ -396,14 +428,18 @@ extension OmniPumpManager {
 extension PodState {
 
     /// This controller's copy of the pod brought up to date from another controller's report of the
-    /// same pod. Kept from this copy: what is this controller's own (handle, session, the stop after
-    /// a foreign session, a pending command) and its finished doses not yet stored. In-flight doses
+    /// same pod. Kept from this copy: what is this controller's own (handle, keys, session, the stop
+    /// after a foreign session, a pending command) and its finished doses not yet stored. In-flight doses
     /// are in neither: the other controller's records carry them, and the pod's status says what
     /// still runs.
     func synced(from reported: PodState) -> PodState {
         var pod = reported.sharedFacts
         pod.bleIdentifier = bleIdentifier
+        pod.ltk = ltk
+        pod.signingKey = signingKey
+        pod.nonceState = nonceState
         pod.bleMessageTransportState = bleMessageTransportState
+        pod.erosMessageTransportState = erosMessageTransportState
         pod.unacknowledgedCommand = unacknowledgedCommand
         pod.lastDeliveryStatusReceived = lastDeliveryStatusReceived
         pod.untrackedDeliveryIsForeign = untrackedDeliveryIsForeign
