@@ -339,6 +339,9 @@ public class OmniPumpManager: RileyLinkPumpManager {
 
     private let lockedIsDeactivating = Locked(false)
 
+    /// The Deactivate Pod under way, if any (`deactivateAndForgetPod`).
+    private let podDeactivation = SharedRun()
+
     private let statusObservers = WeakSynchronizedSet<PumpManagerStatusObserver>()
 
     private func notifyStatusObservers(oldStatus: PumpManagerStatus) {
@@ -3501,7 +3504,16 @@ extension OmniPumpManager: PumpManager {
     }
 
     /// The pod settings' Deactivate Pod: deactivate, then forget the pod, booking its end here.
+    /// The fault alert, its reminder and the watch's button can each ask while another's request
+    /// is still running, and `deactivatePod` does not handle concurrent calls: a request made
+    /// meanwhile waits for the one under way and ends as it does.
     func deactivateAndForgetPod() async throws {
+        try await podDeactivation.start { [weak self] in
+            try await self?.deactivateThenForgetPod()
+        }.value
+    }
+
+    private func deactivateThenForgetPod() async throws {
         let error: OmniPumpManagerError? = await withCheckedContinuation { done in
             DispatchQueue.main.async { self.deactivatePod { done.resume(returning: $0) } }
         }
@@ -3667,6 +3679,32 @@ extension OmniPumpManager: AlertSoundVendor {
     }
 }
 
+
+/// Work that must not overlap itself: a request made while a run is under way gets that run, not
+/// a second one.
+final class SharedRun {
+    private let lock = NSLock()
+    private var underWay: Task<Void, Error>?
+
+    /// The run under way, or a new run of `work` when there is none.
+    func start(_ work: @escaping () async throws -> Void) -> Task<Void, Error> {
+        lock.lock()
+        defer { lock.unlock() }
+        if let underWay { return underWay }
+        let run = Task { [weak self] in
+            defer { self?.ended() }
+            try await work()
+        }
+        underWay = run
+        return run
+    }
+
+    private func ended() {
+        lock.lock()
+        underWay = nil
+        lock.unlock()
+    }
+}
 
 // MARK: - AlertResponder implementation
 
