@@ -267,6 +267,12 @@ extension OmniPumpManager: ExclusiveDeviceControl {
         state.podConnectionReleased
     }
 
+    /// A pod whose setup is complete. One still in setup counts as no pod, as it does for the
+    /// delivery state.
+    public var hasDevice: Bool {
+        state.hasSetupPod
+    }
+
     /// See PodState.foreignSessionDetectedAt and refusesSessions.
     public var otherControllerDetectedAt: Date? {
         state.podState?.foreignSessionDetectedAt

@@ -629,6 +629,23 @@ final class DeviceHandoffTests: XCTestCase {
         XCTAssertEqual(try adopt(export(makeState())).podState?.ltk, ltk)
     }
 
+    // MARK: - Whether there is a pod (`hasDevice`)
+
+    func testAPodIsADeviceOnceItsSetupIsCompleteWhateverHasBeenReadFromIt() throws {
+        var unread = makePodState()
+        unread.lastInsulinMeasurements = nil
+        XCTAssertTrue(makeState(pod: unread).hasSetupPod, "a pod whose total has not been read yet is still a pod")
+        XCTAssertTrue(makeState(pod: try faulted(code: 0x14)).hasSetupPod, "a faulted pod is still there to deactivate")
+
+        var inSetup = makePodState()
+        inSetup.setupProgress = .priming
+        XCTAssertFalse(makeState(pod: inSetup).hasSetupPod, "a pod still in setup is not one to hand over")
+
+        var forgotten = makeState()
+        forgotten.updatePodStateFromPodComms(nil)
+        XCTAssertFalse(forgotten.hasSetupPod)
+    }
+
     // MARK: - Fault text for the host
 
     func faulted(code: UInt8) throws -> PodState {
