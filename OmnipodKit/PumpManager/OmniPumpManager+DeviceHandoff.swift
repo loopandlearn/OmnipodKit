@@ -4,9 +4,10 @@
 //
 //  Handing the pod to another controller: LoopKit's PluginConfigurationSharing,
 //  ExclusiveDeviceControl and PumpDeliveryOdometer. The kit keeps the contract's rules here:
-//  an export carries no local state, live session or pending command; this controller's own
-//  handle for the pod travels only in its `localState`, which the host saves and hands back at
-//  the next adopt; an adopter owns the in-flight doses under the exporter's identities; a
+//  an export carries no live session or pending command; this controller's own handle for the
+//  current pod travels only in its `localState`, which the host saves and hands back at the next
+//  adopt. The rest of the manager's state goes as it is, including the retired pod's record and
+//  any doses not yet stored, which an adopter does not use; an adopter owns the in-flight doses under the exporter's identities; a
 //  controller that released drops its copies when it takes control back; and none books
 //  delivery it did not command (PodState). A faulted pod can be ended by the controller holding
 //  it, and the other forgets it without booking.
