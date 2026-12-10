@@ -51,8 +51,8 @@ class RileyLinkListDataSource: ObservableObject {
     }
 
     @objc private func reloadDevices() {
-        rileyLinkPumpManager.rileyLinkDeviceProvider.getDevices { (devices) in
-            DispatchQueue.main.async { [weak self] in
+        rileyLinkPumpManager.rileyLinkDeviceProvider.getDevices { [weak self] (devices) in
+            DispatchQueue.main.async {
                 self?.devices = devices
             }
         }
