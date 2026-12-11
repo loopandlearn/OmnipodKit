@@ -9,8 +9,8 @@ import Foundation
 
 /// Approximates the insulin left in a pod while the pod only reports 50+ U.
 ///
-/// A pod measures its reservoir only once `Pod.maximumReservoirReading` (50 U) or less remain.
-/// Above that, the amount left can be approximated from what the user filled the pod with,
+/// A pod doesn't measure its reservoir. It detects when `Pod.maximumReservoirReading` (50 U) remain,
+/// and from then on reports its own calculated amount. Before that, the amount left can be approximated from what the user filled the pod with,
 /// minus everything the pod has dispensed since activation (including prime and cannula insertion).
 ///
 /// The approximation is for display only. It is never reported as a reservoir reading,
@@ -32,7 +32,7 @@ enum ReservoirEstimate {
     /// pod's own reading should be shown instead.
     ///
     /// Returns nil when no fill amount is set, when the pod has not reported its delivery yet,
-    /// when the pod has measured 50 U or less, and when the approximation is not above 50 U
+    /// when the pod reports 50 U or less, and when the approximation is not above 50 U
     /// although the pod still reads 50+ U (the fill amount was set too low).
     ///
     /// - Parameters:
@@ -44,7 +44,7 @@ enum ReservoirEstimate {
             return nil
         }
 
-        // Once the pod measures its reservoir, its reading always wins.
+        // Once the pod reports an amount, its reading always wins.
         if let reservoirLevel, reservoirLevel <= Pod.maximumReservoirReading {
             return nil
         }

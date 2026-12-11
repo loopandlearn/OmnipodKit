@@ -38,7 +38,7 @@ class ReservoirEstimateTests: XCTestCase {
         XCTAssertNil(ReservoirEstimate.approximateUnitsRemaining(fillAmount: 200, reservoirLevel: nil, insulinDispensed: nil))
     }
 
-    func testPodMeasurementWinsAtOrBelowFiftyUnits() {
+    func testPodReadingWinsAtOrBelowFiftyUnits() {
         for level in [50.0, 49.95, 12.3, 0] {
             XCTAssertNil(ReservoirEstimate.approximateUnitsRemaining(fillAmount: 200, reservoirLevel: level, insulinDispensed: 10), "level \(level)")
         }
