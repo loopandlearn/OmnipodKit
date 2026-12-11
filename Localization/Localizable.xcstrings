@@ -53149,6 +53149,10 @@
         }
       }
     },
+    "Pod working" : {
+      "comment" : "Watch: the pod's controls when the pod needs nothing",
+      "extractionState" : "manual"
+    },
     "Poor signal strength" : {
       "comment" : "Format string for poor pod signal strength",
       "extractionState" : "manual",

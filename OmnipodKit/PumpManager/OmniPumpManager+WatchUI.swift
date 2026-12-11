@@ -73,7 +73,7 @@ struct PodWatchControlsView: View {
                 if model.step == .deactivating {
                     HStack(spacing: 6) {
                         ProgressView().frame(width: 18, height: 18)
-                        Text(LocalizedString("Deactivating…", comment: "Watch: shown while a faulted pod is being deactivated"))
+                        Text(LocalizedString("Deactivating...", comment: "Action button description while deactivating"))
                             .font(.footnote)
                     }
                     .frame(height: 34)
