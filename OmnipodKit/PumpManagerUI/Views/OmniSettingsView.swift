@@ -189,10 +189,11 @@ struct OmniSettingsView: View  {
                     Text(podError).fontWeight(.bold)
                 } else if let reservoirLevel = viewModel.reservoirLevel, let reservoirLevelHighlightState = viewModel.reservoirLevelHighlightState {
                     reservoir(filledPercent: CGFloat(reservoirLevel.percentage), fillColor: reservoirColor(for: reservoirLevelHighlightState))
-                    Text(viewModel.reservoirText(for: reservoirLevel))
+                    Text(viewModel.reservoirText(for: reservoirLevel, approximateLevel: viewModel.approximateReservoirLevel))
                         .font(.system(size: 28))
                         .fontWeight(.heavy)
                         .fixedSize()
+                        .accessibilityLabel(viewModel.spokenReservoirText(for: reservoirLevel, approximateLevel: viewModel.approximateReservoirLevel))
                 } else {
                     Image(systemName: "exclamationmark.circle.fill")
                         .font(.system(size: 34))
@@ -617,6 +618,26 @@ struct OmniSettingsView: View  {
                             Text(currentTitle)
                                 .foregroundColor(.secondary)
                         }
+                    }
+                }
+
+                NavigationLink(destination:
+                                ReservoirFillAmountView(
+                                    reservoirFillAmount: viewModel.reservoirFillAmount,
+                                    defaultReservoirFillAmount: viewModel.defaultReservoirFillAmount,
+                                    hasActivePod: viewModel.podOk,
+                                    onSaveReservoirFillAmount: viewModel.saveReservoirFillAmount,
+                                    onSaveDefaultReservoirFillAmount: viewModel.saveDefaultReservoirFillAmount)
+                               )
+                {
+                    let fillAmount = viewModel.noPod ? viewModel.defaultReservoirFillAmount : viewModel.reservoirFillAmount
+                    HStack {
+                        FrameworkLocalText("Reservoir Fill Amount", comment: "Text for Reservoir Fill Amount navigation link")
+                            .foregroundColor(Color.primary)
+                        Spacer()
+                        Text(formatReservoirFillAmount(fillAmount))
+                            .foregroundColor(.secondary)
+                            .accessibilityLabel(spokenReservoirFillAmount(fillAmount))
                     }
                 }
             }
