@@ -139,7 +139,7 @@ class OmniSettingsViewModel: ObservableObject {
         }
     }
 
-    @Published var reservoirLevel: ReservoirLevel?
+    @Published var reservoirLevel: PodReservoirLevel?
 
     @Published var reservoirLevelHighlightState: ReservoirLevelHighlightState?
 
@@ -261,8 +261,6 @@ class OmniSettingsViewModel: ObservableObject {
         return nil
     }
 
-    let reservoirVolumeFormatter = QuantityFormatter(for: .internationalUnit)
-
     var didFinish: (() -> Void)?
 
     var navigateTo: ((OmniUIScreen) -> Void)?
@@ -367,8 +365,8 @@ class OmniSettingsViewModel: ObservableObject {
         }
     }
 
-    func runTemporaryBasalProgram(decisionId: UUID?, unitsPerHour: Double, for duration: TimeInterval, completion: @escaping (PumpManagerError?) -> Void) {
-        pumpManager.runTemporaryBasalProgram(decisionId: decisionId, unitsPerHour: unitsPerHour, for: duration, automatic: false, completion: completion)
+    func runTemporaryBasalProgram(doseId: UUID?, unitsPerHour: Double, for duration: TimeInterval, completion: @escaping (PumpManagerError?) -> Void) {
+        pumpManager.runTemporaryBasalProgram(doseId: doseId, unitsPerHour: unitsPerHour, for: duration, automatic: false, completion: completion)
     }
 
     func saveScheduledExpirationReminder(_ selectedDate: Date?, _ completion: @escaping (Error?) -> Void) {
@@ -475,6 +473,10 @@ class OmniSettingsViewModel: ObservableObject {
         return podCommState == .noPod
     }
 
+    var hasPairedNonFaultedPod: Bool {
+        return pumpManager.hasPairedNonFaultedPod
+    }
+
     var diagnosticCommands: DiagnosticCommands {
         return pumpManager
     }
@@ -508,24 +510,13 @@ class OmniSettingsViewModel: ObservableObject {
         }
     }
 
-    func reservoirText(for level: ReservoirLevel, approximateLevel: Double? = nil) -> String {
-        switch level {
-        case .aboveThreshold:
-            if let approximateLevel {
-                // "~" marks the amount as approximated from the fill amount
-                let quantity = LoopQuantity(unit: .internationalUnit, doubleValue: approximateLevel)
-                return String(format: LocalizedString("~%1$@", comment: "Format string for approximate reservoir level while the pod reads above its max measurable threshold. (1: approximate reservoir level with units)"),
-                              reservoirVolumeFormatter.string(from: quantity) ?? "")
-            }
-            let quantity = LoopQuantity(unit: .internationalUnit, doubleValue: Pod.maximumReservoirReading)
-            let thresholdString = reservoirVolumeFormatter.string(from: quantity, includeUnit: false) ?? ""
-            let unitString = reservoirVolumeFormatter.localizedUnitStringWithPlurality(forValue: Pod.maximumReservoirReading, avoidLineBreaking: true)
-            return String(format: LocalizedString("%1$@+ %2$@", comment: "Format string for reservoir level above max measurable threshold. (1: measurable reservoir threshold) (2: units)"),
-                          thresholdString, unitString)
-        case .valid(let value):
-            let quantity = LoopQuantity(unit: .internationalUnit, doubleValue: value)
-            return reservoirVolumeFormatter.string(from: quantity) ?? ""
+    func reservoirText(for level: PodReservoirLevel, approximateLevel: Double? = nil) -> String {
+        if case .aboveThreshold = level, let approximateLevel {
+            // "~" marks the amount as approximated from the fill amount
+            return String(format: LocalizedString("~%1$@", comment: "Format string for approximate reservoir level while the pod reads above its max measurable threshold. (1: approximate reservoir level with units)"),
+                          ReservoirLevel.measured(units: approximateLevel).formatted())
         }
+        return level.pumpReservoirLevel.formatted()
     }
 
     var suspendResumeActionText: String {
@@ -660,7 +651,14 @@ extension OmniPumpManager {
         case .noPod:
             return .noPod
         case .activating:
-            return .podActivating
+            if podAttachmentConfirmed {
+                return .podActivating(screen: .insertCannula)
+            } else if state.podState?.readyForCannulaInsertion == true {
+                return .podActivating(screen: .confirmAttachment)
+            } else {
+                // already paired, but need to finish the priming
+                return .podActivating(screen: .pairAndPrime)
+            }
         case .deactivating:
             return .podDeactivating
         case .active:

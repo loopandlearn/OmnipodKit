@@ -38,7 +38,7 @@ final class OmniReservoirView: LevelHUDView, NibLoadable {
         volumeLabel.isHidden = true
     }
 
-    private var reservoirLevel: ReservoirLevel?
+    private var reservoirLevel: PodReservoirLevel?
     private var approximateReservoirLevel: Double?
     private var lastUpdateDate: Date?
     private var reservoirLevelHighlightState = ReservoirLevelHighlightState.normal
@@ -127,7 +127,7 @@ final class OmniReservoirView: LevelHUDView, NibLoadable {
         })
     }
     
-    func update(level: ReservoirLevel?, approximateLevel: Double? = nil, at date: Date, reservoirLevelHighlightState: ReservoirLevelHighlightState) {
+    func update(level: PodReservoirLevel?, approximateLevel: Double? = nil, at date: Date, reservoirLevelHighlightState: ReservoirLevelHighlightState) {
         self.reservoirLevel = level
         self.approximateReservoirLevel = approximateLevel
         self.lastUpdateDate = date

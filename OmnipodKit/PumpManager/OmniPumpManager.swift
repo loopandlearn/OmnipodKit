@@ -141,6 +141,7 @@ public class OmniPumpManager: RileyLinkPumpManager {
             }
             .store(in: &cancellables)
 
+#if os(iOS)
         /// Register for app foreground / background notifications needed for at least Pod Keep Alive timer based options
         if !podType.isEros {
             let nc = NotificationCenter.default
@@ -157,6 +158,7 @@ public class OmniPumpManager: RileyLinkPumpManager {
                 object: nil
             )
         }
+#endif
 
         /// Initialize or disable the podKeepAlive state as needed
         self.podKeepAlive = state.podKeepAlive
@@ -273,19 +275,23 @@ public class OmniPumpManager: RileyLinkPumpManager {
                 {
                     self.pumpDelegate.notify({ (delegate) in
                         self.log.info("DU: updating reservoir level %{public}@", String(describing: reservoirLevel))
-                        delegate?.pumpManager(self, didReadReservoirValue: reservoirLevel, at: lastInsulinMeasurements.validTime) { _ in }
+                        _ = try? await delegate?.pumpManager(self, didReadReservoirValue: reservoirLevel, at: lastInsulinMeasurements.validTime)
                     })
                 }
             }
 
-            if oldValue.podState?.setupProgress != newValue.podState?.setupProgress, newValue.podState?.setupProgress == .completed {
+            if Self.isPodChange(from: oldValue.podState, to: newValue.podState) {
                 let podType = newValue.podType
+                let isPaired = newValue.podState?.isSetupComplete == true
+                let replacement = newValue.podState.map { Self.componentReplacement(newPod: $0, previousPod: newValue.previousPodState) }
                 self.pumpDelegate.notify() { (delegate) in
                     let date = Date()
                     let title = String(format: LocalizedString("Pod Change (%@)", comment: "Pump event title for a newly paired pod (1: pod type)"), podType.description)
-                    let event = NewPumpEvent(date: date, dose: nil, raw: "Pod Change \(date)".data(using: .utf8)!, title: title, type: .replaceComponent(componentType: .pump))
-                    delegate?.pumpManager(self, hasNewPumpEvents: [event], lastReconciliation: self.lastSync, replacePendingEvents: false) { _ in }
-                    delegate?.deviceManager(self, recordAnalyticsEvent: "Pod Paired", properties: ["podType": podType.briefName])
+                    let event = NewPumpEvent(date: date, dose: nil, raw: "Pod Change \(date)".data(using: .utf8)!, title: title, type: .replaceComponent(componentType: .pump), componentReplacement: replacement)
+                    try? await delegate?.pumpManager(self, hasNewPumpEvents: [event], lastReconciliation: self.lastSync, replacePendingEvents: false)
+                    if isPaired {
+                        delegate?.deviceManager(self, recordAnalyticsEvent: "Pod Paired", properties: ["podType": podType.briefName])
+                    }
                 }
             }
         }
@@ -299,7 +305,7 @@ public class OmniPumpManager: RileyLinkPumpManager {
         // Ideally we ensure that oldValue.rawValue != newValue.rawValue, but the types aren't
         // defined as equatable
         pumpDelegate.notify { (delegate) in
-            delegate?.pumpManagerDidUpdateState(self)
+            await delegate?.pumpManagerDidUpdateState(self)
         }
 
         if let oldStatus = oldStatus, shouldNotifyStatusUpdate {
@@ -402,7 +408,7 @@ public class OmniPumpManager: RileyLinkPumpManager {
         if self.provideHeartbeat, dateGenerator().timeIntervalSince(lastHeartbeat) > .minutes(2) {
             logDeviceCommunication("[heartbeat] pumpManagerBLEHeartbeatDidFire — Loop cycle triggered", type: .connection)
             self.pumpDelegate.notify { (delegate) in
-                delegate?.pumpManagerBLEHeartbeatDidFire(self)
+                await delegate?.pumpManagerBLEHeartbeatDidFire(self)
             }
             self.lastHeartbeat = Date()
         }
@@ -455,6 +461,7 @@ public class OmniPumpManager: RileyLinkPumpManager {
         }
     }
 
+#if os(iOS)
     private let silentTune = SilentTune()
 
     @objc func appMovedToBackground() {
@@ -469,6 +476,7 @@ public class OmniPumpManager: RileyLinkPumpManager {
         podKeepAliveAppWillEnterForeground()
         silentTune.stopPlayer()
     }
+#endif
 
 
     // MARK: - RileyLink specific vars and funcs
@@ -526,7 +534,7 @@ public class OmniPumpManager: RileyLinkPumpManager {
 
     public override func deviceTimerDidTick(_ device: RileyLinkDevice) {
         pumpDelegate.notify { (delegate) in
-            delegate?.pumpManagerBLEHeartbeatDidFire(self)
+            await delegate?.pumpManagerBLEHeartbeatDidFire(self)
         }
         if state.podKeepAlive == .rileyLink {
             rileyLinkTimerDidTick()
@@ -543,11 +551,11 @@ public class OmniPumpManager: RileyLinkPumpManager {
             self.setState { state in
                 state.lastRileyLinkBatteryAlertDate = Date()
             }
-            Task {
-                let identifier = Alert.Identifier(managerIdentifier: self.pluginIdentifier, alertIdentifier: "lowRLBattery")
-                let alertBody = String(format: LocalizedString("\"%1$@\" has a low battery", comment: "Format string for low battery alert body for RileyLink. (1: device name)"), device.name ?? "unnamed")
-                let content = Alert.Content(title: LocalizedString("Low RileyLink Battery", comment: "Title for RileyLink low battery alert"), body: alertBody, acknowledgeActionButtonLabel: LocalizedString("OK", comment: "Acknowledge button label for RileyLink low battery alert"))
-                await self.pumpDelegate.delegate?.issueAlert(Alert(identifier: identifier, foregroundContent: content, backgroundContent: content, trigger: .immediate))
+            let identifier = Alert.Identifier(managerIdentifier: self.pluginIdentifier, alertIdentifier: "lowRLBattery")
+            let alertBody = String(format: LocalizedString("\"%1$@\" has a low battery", comment: "Format string for low battery alert body for RileyLink. (1: device name)"), device.name ?? "unnamed")
+            let content = Alert.Content(title: LocalizedString("Low RileyLink Battery", comment: "Title for RileyLink low battery alert"), body: alertBody, acknowledgeActionButtonLabel: LocalizedString("OK", comment: "Acknowledge button label for RileyLink low battery alert"))
+            pumpDelegate.notify { delegate in
+                await delegate?.issueAlert(Alert(identifier: identifier, foregroundContent: content, backgroundContent: content, trigger: .immediate))
             }
         }
     }
@@ -596,7 +604,8 @@ extension OmniPumpManager {
             basalDeliveryState: basalDeliveryState(for: state, at: date),
             bolusState: bolusState(for: state, at: date),
             insulinType: state.insulinType,
-            deliveryIsUncertain: state.podState?.needsCommsRecovery == true
+            deliveryIsUncertain: state.podState?.needsCommsRecovery == true,
+            reservoirLevel: state.reservoirLevel?.pumpReservoirLevel
         )
     }
 
@@ -831,7 +840,7 @@ extension OmniPumpManager {
     }
 
     // From last status response
-    var reservoirLevel: ReservoirLevel? {
+    var reservoirLevel: PodReservoirLevel? {
         return state.reservoirLevel
     }
 
@@ -1070,6 +1079,7 @@ extension OmniPumpManager {
         return false
     }
 
+#if os(iOS)
     var reservoirLevelHighlightState: ReservoirLevelHighlightState? {
         guard let reservoirLevel = reservoirLevel else {
             return nil
@@ -1088,6 +1098,7 @@ extension OmniPumpManager {
             }
         }
     }
+#endif
 
     func buildPumpLifecycleProgress(for state: OmniPumpManagerState) -> PumpLifecycleProgress? {
         switch podCommState {
@@ -1211,15 +1222,7 @@ extension OmniPumpManager {
 
         let podType = state.podType
         setState { state in
-            // Don't wipe out the previous PodState when switching pod types
-            if let podState = state.podState {
-                state.previousPodState = podState
-                /// If deliveryStoppedAt hasn't been already set during pod fault handling or pod deactivation
-                /// (always the case for a simulator), set deliveryStoppedAt with the current time
-                if podState.deliveryStoppedAt == nil {
-                    state.previousPodState?.deliveryStoppedAt = Date()
-                }
-            }
+            state.previousPodState = Self.previousPod(retiring: state.podState, current: state.previousPodState)
 
             switch podType {
             case erosType:
@@ -1309,7 +1312,7 @@ extension OmniPumpManager {
         pumpDelegate.notify { (delegate) in
             let date = Date()
             let event = NewPumpEvent(date: date, dose: nil, raw: "Pod Removed \(date)".data(using: .utf8)!, title: title)
-            delegate?.pumpManager(self, hasNewPumpEvents: [event], lastReconciliation: self.lastSync, replacePendingEvents: false) { _ in }
+            try? await delegate?.pumpManager(self, hasNewPumpEvents: [event], lastReconciliation: self.lastSync, replacePendingEvents: false)
             delegate?.deviceManager(self, recordAnalyticsEvent: "Pod Ended", properties: properties)
         }
     }
@@ -1539,7 +1542,7 @@ extension OmniPumpManager {
                         self.resetPerPodPumpManagerState()
 
                         self.pumpDelegate.notify { (delegate) in
-                            delegate?.pumpManagerPumpWasReplaced(self)
+                            await delegate?.pumpManagerPumpWasReplaced(self)
                         }
 
                         // Calls completion
@@ -1569,7 +1572,7 @@ extension OmniPumpManager {
                             }
 
                             self.pumpDelegate.notify { (delegate) in
-                                delegate?.pumpManagerPumpWasReplaced(self)
+                                await delegate?.pumpManagerPumpWasReplaced(self)
                             }
 
                             blePairSetupPrimePod(blePodComms: blePodComms)
@@ -1861,8 +1864,8 @@ extension OmniPumpManager {
 
     func getDetailedStatus() async throws -> DetailedStatus {
 
-        // use hasSetupPod here instead of hasActivePod as DetailedStatus can be read with a faulted Pod
-        guard self.hasSetupPod else {
+        // Just verify we have a pod as detailed status reads on faulted or not fully setup pods.
+        guard state.podState != nil else {
             throw PumpManagerError.configuration(OmniPumpManagerError.noPodPaired)
         }
 
@@ -2077,11 +2080,12 @@ extension OmniPumpManager {
     }
 
     func playTestBeeps() async throws {
-        guard self.hasActivePod else {
+        // Must have a paired non-faulted pod to configure beep options.
+        guard hasPairedNonFaultedPod else {
             throw OmniPumpManagerError.noPodPaired
         }
         guard state.podState?.unfinalizedBolus?.scheduledCertainty == .uncertain || state.podState?.unfinalizedBolus?.isFinished() != false else {
-            self.log.info("Skipping Play Test Beeps due to bolus still in progress.")
+            log.info("Skipping Play Test Beeps due to bolus still in progress.")
             throw PodCommsError.unfinalizedBolus
         }
 
@@ -2113,14 +2117,14 @@ extension OmniPumpManager {
     }
 
     func readPulseLog() async throws -> String {
-        // use hasSetupPod to be able to read pulse log from a faulted Pod
-        guard self.hasSetupPod else {
+        // Just verify we have a pod as readPodInfo works on faulted or not fully setup pods.
+        guard let podState = state.podState else {
             throw OmniPumpManagerError.noPodPaired
         }
 
-        guard state.podState?.isFaulted == true || state.podState?.unfinalizedBolus?.scheduledCertainty == .uncertain || state.podState?.unfinalizedBolus?.isFinished() != false else
+        guard podState.isFaulted || podState.unfinalizedBolus?.scheduledCertainty == .uncertain || podState.unfinalizedBolus?.isFinished() != false else
         {
-            self.log.info("Skipping Read Pulse Log due to bolus still in progress.")
+            log.info("Skipping Read Pulse Log due to bolus still in progress.")
             throw PodCommsError.unfinalizedBolus
         }
 
@@ -2152,13 +2156,13 @@ extension OmniPumpManager {
     }
 
     func readPulseLogPlus() async throws -> String {
-        // use hasSetupPod here instead of hasActivePod as PodInfo can be read with a faulted Pod
-        guard self.hasSetupPod else {
+        // Just verify we have a pod as readPodInfo works on faulted or not fully setup pods.
+        guard let podState = state.podState else {
             throw OmniPumpManagerError.noPodPaired
         }
-        guard state.podState?.isFaulted == true || state.podState?.unfinalizedBolus?.scheduledCertainty == .uncertain || state.podState?.unfinalizedBolus?.isFinished() != false else
+        guard podState.isFaulted || podState.unfinalizedBolus?.scheduledCertainty == .uncertain || podState.unfinalizedBolus?.isFinished() != false else
         {
-            self.log.info("Skipping Read Pulse Log Plus due to bolus still in progress.")
+            log.info("Skipping Read Pulse Log Plus due to bolus still in progress.")
             throw PodCommsError.unfinalizedBolus
         }
 
@@ -2188,8 +2192,8 @@ extension OmniPumpManager {
     }
 
     func readActivationTime() async throws -> String {
-        // use hasSetupPod here instead of hasActivePod as PodInfo can be read with a faulted Pod
-        guard self.hasSetupPod else {
+        // Just verify we have a pod as readPodInfo works on faulted or not fully setup pods.
+        guard state.podState != nil else {
             throw OmniPumpManagerError.noPodPaired
         }
 
@@ -2219,8 +2223,8 @@ extension OmniPumpManager {
     }
 
     func readTriggeredAlerts() async throws -> String {
-        // use hasSetupPod here instead of hasActivePod as PodInfo can be read with a faulted Pod
-        guard self.hasSetupPod else {
+        // Just verify we have a pod as readPodInfo works on faulted or not fully setup pods.
+        guard state.podState != nil else {
             throw OmniPumpManagerError.noPodPaired
         }
 
@@ -2251,13 +2255,13 @@ extension OmniPumpManager {
 
     func setConfirmationBeeps(newPreference: BeepPreference, completion: @escaping (OmniPumpManagerError?) -> Void) {
 
-        // Just update the pump manager state if there is no active Pod or if currently silenced
-        let justUpdateState = self.mocksPod || !state.hasActivePod || state.silencePod
+        // Just update the pump manager state if the pod is mocked, there is not a paired non-faulted pod or currently silenced
+        let justUpdateState = mocksPod || !hasPairedNonFaultedPod || state.silencePod
 
         let name = String(format: "Set Beep Preference to %@", String(describing: newPreference))
         if justUpdateState {
-            self.log.default("%{public}@ for internal state only", name)
-            self.setState { state in
+            log.default("%{public}@ for internal state only", name)
+            setState { state in
                 state.confirmationBeeps = newPreference
             }
             completion(nil)
@@ -2329,14 +2333,14 @@ extension OmniPumpManager {
             return
         }
 
-        // Just update the pump manager state if there is no active Pod
+        // Just update the pump manager state if the pod is mocked, there is not a paired non-faulted pod
         // or if the Silence Pod state will not be changing.
-        let justUpdateState = self.mocksPod || !self.hasActivePod || state.silencePod == silencePod
+        let justUpdateState = mocksPod || !hasPairedNonFaultedPod || state.silencePod == silencePod
 
         let name = String(format: "%@ Pod", silencePod ? "Silence" : "Unsilence")
         if justUpdateState {
-            self.log.default("%{public}@", name)
-            self.setState { state in
+            log.default("%{public}@", name)
+            setState { state in
                 state.silencePod = silencePod
                 state.silencePodEnd = silencePodEnd
             }
@@ -2578,15 +2582,6 @@ extension OmniPumpManager: PumpManager {
         }
     }
 
-    public var delegateQueue: DispatchQueue! {
-        get {
-            return pumpDelegate.queue
-        }
-        set {
-            pumpDelegate.queue = newValue
-        }
-    }
-
 
     // MARK: Methods
 
@@ -2705,9 +2700,9 @@ extension OmniPumpManager: PumpManager {
     }
 
     fileprivate func clearSuspendReminder() {
-        Task {
-            await self.pumpDelegate.delegate?.retractAlert(identifier: Alert.Identifier(managerIdentifier: self.pluginIdentifier, alertIdentifier: PumpManagerAlert.suspendEnded(triggeringSlot: nil).alertIdentifier))
-            await self.pumpDelegate.delegate?.retractAlert(identifier: Alert.Identifier(managerIdentifier: self.pluginIdentifier, alertIdentifier: PumpManagerAlert.suspendEnded(triggeringSlot: nil).repeatingAlertIdentifier))
+        pumpDelegate.notify { delegate in
+            await delegate?.retractAlert(identifier: Alert.Identifier(managerIdentifier: self.pluginIdentifier, alertIdentifier: PumpManagerAlert.suspendEnded(triggeringSlot: nil).alertIdentifier))
+            await delegate?.retractAlert(identifier: Alert.Identifier(managerIdentifier: self.pluginIdentifier, alertIdentifier: PumpManagerAlert.suspendEnded(triggeringSlot: nil).repeatingAlertIdentifier))
         }
     }
 
@@ -2760,7 +2755,7 @@ extension OmniPumpManager: PumpManager {
 
     // MARK: - Programming Delivery
 
-    public func enactBolus(decisionId: UUID?, units: Double, activationType: BolusActivationType, completion: @escaping (PumpManagerError?) -> Void) {
+    public func enactBolus(doseId: UUID, units: Double, activationType: BolusActivationType, completion: @escaping (PumpManagerError?) -> Void) {
         guard self.hasActivePod else {
             completion(.configuration(OmniPumpManagerError.noPodPaired))
             return
@@ -2825,7 +2820,7 @@ extension OmniPumpManager: PumpManager {
             //      in 63 minutes if bolus had not completed by then.
             let bolusWasAutomaticIndicator: TimeInterval = activationType.isAutomatic ? TimeInterval(minutes: 0x3F) : 0
 
-            let result = session.bolus(decisionId: decisionId, units: enactUnits, automatic: activationType.isAutomatic, acknowledgementBeep: acknowledgementBeep, completionBeep: completionBeep, programReminderInterval: bolusWasAutomaticIndicator)
+            let result = session.bolus(doseId: doseId, units: enactUnits, automatic: activationType.isAutomatic, acknowledgementBeep: acknowledgementBeep, completionBeep: completionBeep, programReminderInterval: bolusWasAutomaticIndicator)
 
             switch result {
             case .success:
@@ -2908,11 +2903,11 @@ extension OmniPumpManager: PumpManager {
         }
     }
 
-    public func enactTempBasal(decisionId: UUID?, unitsPerHour: Double, for duration: TimeInterval, completion: @escaping (PumpManagerError?) -> Void) {
-        runTemporaryBasalProgram(decisionId: decisionId, unitsPerHour: unitsPerHour, for: duration, automatic: true, completion: completion)
+    public func enactTempBasal(doseId: UUID, unitsPerHour: Double, for duration: TimeInterval, completion: @escaping (PumpManagerError?) -> Void) {
+        runTemporaryBasalProgram(doseId: doseId, unitsPerHour: unitsPerHour, for: duration, automatic: true, completion: completion)
     }
 
-    public func runTemporaryBasalProgram(decisionId: UUID?, unitsPerHour: Double, for duration: TimeInterval, automatic: Bool, completion: @escaping (PumpManagerError?) -> Void) {
+    public func runTemporaryBasalProgram(doseId: UUID?, unitsPerHour: Double, for duration: TimeInterval, automatic: Bool, completion: @escaping (PumpManagerError?) -> Void) {
         if unitsPerHour > state.maxBasalRateUnitsPerHour {
             /// The app is trying to set a TBR above the configured max basal. This can happen if the
             /// app isn't properly sync'ing its max basal rate to the Pump Manager. Rather than returning
@@ -3042,7 +3037,7 @@ extension OmniPumpManager: PumpManager {
                 let scheduledRate = self.state.basalSchedule.currentRate(using: calendar, at: self.dateGenerator())
                 let isHighTemp = rate > scheduledRate
 
-                let result = session.setTempBasal(decisionId: decisionId, rate: rate, duration: duration, isHighTemp: isHighTemp, automatic: automatic, acknowledgementBeep: acknowledgementBeep, completionBeep: completionBeep)
+                let result = session.setTempBasal(doseId: doseId, rate: rate, duration: duration, isHighTemp: isHighTemp, automatic: automatic, acknowledgementBeep: acknowledgementBeep, completionBeep: completionBeep)
                 switch result {
                 case .success:
                     session.dosesForStorage() { (doses) -> Bool in
@@ -3116,7 +3111,8 @@ extension OmniPumpManager: PumpManager {
 
     func updateExpirationReminder(_ intervalBeforeExpiration: TimeInterval?, completion: @escaping (OmniPumpManagerError?) -> Void) {
 
-        guard self.hasActivePod, let podState = state.podState, let expiresAt = podState.expiresAt else {
+        // Must have a paired, non-faulted pod with an expiresAt to configure expiration reminder
+        guard hasPairedNonFaultedPod, let expiresAt = state.podState?.expiresAt else {
             completion(OmniPumpManagerError.noPodPaired)
             return
         }
@@ -3191,10 +3187,11 @@ extension OmniPumpManager: PumpManager {
         return expiration.addingTimeInterval(-.hours(round(offset.hours)))
     }
 
-    // Updates the low reservior reminder value for the current pod
+    // Updates the low reservoir reminder value for the current pod
     func updateLowReservoirReminder(_ value: Int, completion: @escaping (OmniPumpManagerError?) -> Void) {
 
-        guard self.hasActivePod else {
+        // Must have a paired, non-faulted pod to configure alerts
+        guard hasPairedNonFaultedPod else {
             completion(OmniPumpManagerError.noPodPaired)
             return
         }
@@ -3245,16 +3242,16 @@ extension OmniPumpManager: PumpManager {
     func issueAlert(alert: PumpManagerAlert) {
         let identifier = Alert.Identifier(managerIdentifier: self.pluginIdentifier, alertIdentifier: alert.alertIdentifier)
         let loopAlert = Alert(identifier: identifier, foregroundContent: alert.foregroundContent, backgroundContent: alert.backgroundContent, trigger: .immediate)
-        Task {
-            await self.pumpDelegate.delegate?.issueAlert(loopAlert)
+        pumpDelegate.notify { delegate in
+            await delegate?.issueAlert(loopAlert)
         }
 
         if let repeatInterval = alert.repeatInterval {
             // Schedule an additional repeating 15 minute reminder for suspend period ended.
             let repeatingIdentifier = Alert.Identifier(managerIdentifier: self.pluginIdentifier, alertIdentifier: alert.repeatingAlertIdentifier)
             let loopAlert = Alert(identifier: repeatingIdentifier, foregroundContent: alert.foregroundContent, backgroundContent: alert.backgroundContent, trigger: .repeating(repeatInterval: repeatInterval))
-            Task {
-                await self.pumpDelegate.delegate?.issueAlert(loopAlert)
+            pumpDelegate.notify { delegate in
+                await delegate?.issueAlert(loopAlert)
             }
         }
 
@@ -3265,13 +3262,13 @@ extension OmniPumpManager: PumpManager {
 
     func retractAlert(alert: PumpManagerAlert) {
         let identifier = Alert.Identifier(managerIdentifier: self.pluginIdentifier, alertIdentifier: alert.alertIdentifier)
-        Task {
-            await self.pumpDelegate.delegate?.retractAlert(identifier: identifier)
+        pumpDelegate.notify { delegate in
+            await delegate?.retractAlert(identifier: identifier)
         }
         if alert.isRepeating {
             let repeatingIdentifier = Alert.Identifier(managerIdentifier: self.pluginIdentifier, alertIdentifier: alert.repeatingAlertIdentifier)
-            Task {
-                await self.pumpDelegate.delegate?.retractAlert(identifier: repeatingIdentifier)
+            pumpDelegate.notify { delegate in
+                await delegate?.retractAlert(identifier: repeatingIdentifier)
             }
         }
         self.setState { (state) in
@@ -3421,14 +3418,12 @@ extension OmniPumpManager: PumpManager {
                                      raw: "Pod Fault \(fault.faultEventCode.rawValue) \(date)".data(using: .utf8)!,
                                      title: fault.faultEventCode.description,
                                      type: .alarm)
-            delegate?.pumpManager(self, hasNewPumpEvents: [event], lastReconciliation: self.lastSync, replacePendingEvents: false) { _ in }
-        }
+            try? await delegate?.pumpManager(self, hasNewPumpEvents: [event], lastReconciliation: self.lastSync, replacePendingEvents: false)
 
-        Task {
             let content = Alert.Content(title: fault.faultEventCode.notificationTitle,
                                         body: fault.faultEventCode.notificationBody,
                                         acknowledgeActionButtonLabel: LocalizedString("OK", comment: "Alert acknowledgment OK button"))
-            await self.pumpDelegate.delegate?.issueAlert(Alert(identifier: Alert.Identifier(managerIdentifier: OmniPumpManager.podAlarmNotificationIdentifier,
+            await delegate?.issueAlert(Alert(identifier: Alert.Identifier(managerIdentifier: OmniPumpManager.podAlarmNotificationIdentifier,
                                                                     alertIdentifier: fault.faultEventCode.description),
                                        foregroundContent: content, backgroundContent: content,
                                        trigger: .immediate))
@@ -3451,8 +3446,8 @@ extension OmniPumpManager: PumpManager {
             semaphore.signal()
         }
 
-        // Bounded wait to guarantee liveness. The completion is dispatched to the delegate queue (Loop's
-        // is .main), while this runs on the pod command queue HOLDING podStateLock (BlePodComms.bleRunSession).
+        // Bounded wait to guarantee liveness. The delegate stores the doses where it chooses (Loop: the main
+        // actor), while this runs on the pod command queue HOLDING podStateLock (BlePodComms.bleRunSession).
         // If the main thread is itself blocked acquiring podStateLock — e.g. a concurrent forgetPod /
         // handleDiscardedPodDosing during pod deactivation — an untimed wait() deadlocks the command queue
         // forever (observed: deactivating a faulted pod hung ~10 min until force-kill). On timeout, bail and
@@ -3480,13 +3475,12 @@ extension OmniPumpManager: PumpManager {
                 preconditionFailure("pumpManagerDelegate cannot be nil")
             }
 
-            delegate.pumpManager(self, hasNewPumpEvents: doses.map { NewPumpEvent($0) }, lastReconciliation: lastSync, replacePendingEvents: true) { (error) in
-                if let error = error {
-                    self.log.error("Error storing pod events: %@", String(describing: error))
-                } else {
-                    self.log.info("DU: Stored pod events: %@", String(describing: doses))
-                }
-
+            do {
+                try await delegate.pumpManager(self, hasNewPumpEvents: doses.map { NewPumpEvent($0) }, lastReconciliation: lastSync, replacePendingEvents: true)
+                self.log.info("DU: Stored pod events: %@", String(describing: doses))
+                completion(nil)
+            } catch {
+                self.log.error("Error storing pod events: %@", String(describing: error))
                 completion(error)
             }
         }
@@ -3644,5 +3638,81 @@ extension OmniPumpManager {
         if !found {
             log.error("@@@ acknowledge alert %{public}@ not found!", alertIdentifier)
         }
+    }
+}
+
+extension OmniPumpManager {
+    /// A pod that completed setup or faulted. A pod abandoned during setup isn't kept as the previous pod or reported.
+    static func isNotable(_ pod: PodState) -> Bool {
+        return pod.isSetupComplete || pod.isFaulted
+    }
+
+    /// The previous pod after `podState` is retired. It's unchanged when switching pod types (no pod) or when the pod was abandoned during setup.
+    static func previousPod(retiring podState: PodState?, current previous: PodState?) -> PodState? {
+        guard var retired = podState, isNotable(retired) else {
+            return previous
+        }
+        // Not already set by fault handling or deactivation (always the case for a simulator)
+        if retired.deliveryStoppedAt == nil {
+            retired.deliveryStoppedAt = Date()
+        }
+        return retired
+    }
+
+    /// A Pod Change is reported when a pod completes setup, or faults before completing it
+    static func isPodChange(from old: PodState?, to new: PodState?) -> Bool {
+        guard let new else {
+            return false
+        }
+        if new.isSetupComplete {
+            return old?.setupProgress != new.setupProgress
+        }
+        return new.isFaulted && old?.isFaulted != true
+    }
+
+    static func componentReplacement(newPod: PodState, previousPod: PodState?) -> ComponentReplacement {
+        let previous = previousPod.flatMap { isNotable($0) ? previousComponent(for: $0) : nil }
+        // A pod that didn't complete setup may not have primed, and never inserted its cannula
+        var primes: [ComponentReplacement.Prime] = []
+        if newPod.isSetupComplete {
+            let cannulaUnits = Pod.cannulaInsertionUnits + Pod.cannulaInsertionUnitsExtra
+            var primeUnits = Pod.primeUnits
+            if let setupUnitsDelivered = newPod.setupUnitsDelivered, setupUnitsDelivered >= cannulaUnits {
+                primeUnits = setupUnitsDelivered - cannulaUnits
+            }
+            primes = [
+                .init(target: .tubing, volume: primeUnits),
+                .init(target: .cannula, volume: cannulaUnits)
+            ]
+        }
+        return ComponentReplacement(
+            previous: previous,
+            primes: primes,
+            expirationDate: newPod.expiresAt ?? newPod.activatedAt.map { $0 + Pod.nominalPodLife },
+            componentIdentifier: "\(newPod.lotNo)-\(newPod.lotSeq)"
+        )
+    }
+
+    static func previousComponent(for previousPod: PodState) -> ComponentReplacement.PreviousComponent {
+        let reason: ComponentReplacement.Reason
+        if let fault = previousPod.fault?.faultEventCode {
+            if fault.faultType == .exceededMaximumPodLife80Hrs {
+                reason = .expired
+            } else {
+                let code = String(format: "0x%02X", fault.rawValue)
+                reason = fault.isOcclusion ? .occlusion(code: code) : .fault(code: code)
+            }
+        } else if previousPod.isFaulted {
+            reason = .fault(code: nil)
+        } else if let stopped = previousPod.deliveryStoppedAt, let expiresAt = previousPod.expiresAt {
+            reason = stopped >= expiresAt ? .expired : .userInitiated
+        } else {
+            reason = .unknown
+        }
+        var remainingUnits = previousPod.lastInsulinMeasurements?.reservoirLevel
+        if remainingUnits == Pod.reservoirLevelAboveThresholdMagicNumber {
+            remainingUnits = nil
+        }
+        return .init(stopDate: previousPod.deliveryStoppedAt, remainingUnits: remainingUnits, reason: reason)
     }
 }

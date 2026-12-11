@@ -405,7 +405,7 @@ public struct PodState: RawRepresentable, Equatable, CustomDebugStringConvertibl
         if deliveryStatus.bolusing && unfinalizedBolus == nil { // active bolus that we aren't tracking
             if podProgressStatus.readyForDelivery {
                 // Create an unfinalizedBolus with the remaining bolus amount to capture what we can.
-                unfinalizedBolus = UnfinalizedDose(decisionId: nil, bolusAmount: bolusNotDelivered, startTime: date, scheduledCertainty: .certain, insulinType: insulinType, automatic: false)
+                unfinalizedBolus = UnfinalizedDose(doseId: nil, bolusAmount: bolusNotDelivered, startTime: date, scheduledCertainty: .certain, insulinType: insulinType, automatic: false)
             }
         }
         if deliveryStatus.tempBasalRunning && unfinalizedTempBasal == nil { // active temp basal that we aren't tracking
@@ -475,9 +475,12 @@ public struct PodState: RawRepresentable, Equatable, CustomDebugStringConvertibl
         if let bolus = unfinalizedBolus,
             let finishTime = bolus.finishTime,
             deliveryType.contains(.bolus),
-            finishTime > now
+            bolus.scheduledUnits == nil, // not already canceled, e.g. by a recovered unacknowledged cancel
+            finishTime > now || (bolusNotDelivered > 0 && bolusNotDelivered <= bolus.units && bolus.rate > 0)
         {
-            unfinalizedBolus?.cancel(at: now, withRemaining: bolusNotDelivered)
+            // Read after the scheduled end: the undelivered pulses were the last ones.
+            let stoppedAt = finishTime > now ? now : finishTime - .hours(bolusNotDelivered / bolus.rate)
+            unfinalizedBolus?.cancel(at: stoppedAt, withRemaining: bolusNotDelivered)
             canceledDose = unfinalizedBolus
             print("Interrupted bolus: \(String(describing: canceledDose))")
         }
