@@ -249,19 +249,59 @@ class PodCommsSession: MessageTransportDelegate {
         }
     }
 
+    /// Try to refine the deliveryStoppedAt value if there was an interrupted bolus.
+    /// Without one, the fault minute is kept as is: it can be up to ~2 min early (truncated minute and a slow
+    /// pod's start estimate), so basal delivered up to the fault can be undercounted by that much.
+    private func refineDeliveryStoppedAt(bolusNotDelivered: Double) {
+        guard let faultMinute = podState.deliveryStoppedAt else {
+            return
+        }
+        if bolusNotDelivered > 0,
+           let bolus = podState.unfinalizedBolus,
+           bolus.scheduledUnits == nil,
+           bolusNotDelivered <= bolus.units,
+           let finishTime = bolus.finishTime,
+           bolus.rate > 0
+        {
+            /// Calculate the bolus stopped at time which has more accuracy than faultMinute and use it
+            /// (capped to between faultMinute and currentDate) as the new deliveryStoppedAt value.
+            let bolusStoppedAt = finishTime - .hours(bolusNotDelivered / bolus.rate)
+            podState.deliveryStoppedAt = min(currentDate, max(bolusStoppedAt, faultMinute))
+        }
+    }
+
+    /// A reset fault has no fault time and its bolus not delivered can't be trusted. A bolus seen still
+    /// running is assumed to have delivered every pulse up to now; one past its scheduled end, all of it.
+    private func assumeBolusDeliveredUntilNow() {
+        guard let bolus = podState.unfinalizedBolus,
+              bolus.scheduledUnits == nil,
+              !bolus.isFinished(at: currentDate)
+        else {
+            return
+        }
+        let elapsed = max(0, currentDate.timeIntervalSince(bolus.startTime))
+        let delivered = min(bolus.units, ceil(elapsed / Pod.secondsPerBolusPulse) / Pod.pulsesPerUnit)
+        podState.unfinalizedBolus?.cancel(at: currentDate, withRemaining: bolus.units - delivered)
+    }
+
     // Handles updating PodState on first pod fault seen
     private func handlePodFault(fault: DetailedStatus) {
         if podState.fault == nil {
             // First pod fault seen, handle the transition to a faulted state.
             setDeliveryStoppedAt(podTime: fault.faultEventTimeSinceActivation)
             let derivedStatusResponse = StatusResponse(detailedStatus: fault)
+            let faultTimeKnown = fault.faultEventTimeSinceActivation != nil
+            let bolusNotDelivered = derivedStatusResponse.bolusNotDelivered /// typically zero if !faultTimeKnown
+            refineDeliveryStoppedAt(bolusNotDelivered: bolusNotDelivered)
             if podState.unacknowledgedCommand != nil {
                 // Process the pending unacknowledgeCommnd to handle any pending doses matters for an unacknowledged
                 // command before calling handleCancelDosing() to deal with the final dosing adjustments from pod fault.
-                // N.B., recoverUnacknowledgedCommand() skips using bolusNotDelivered for a stopProgram with a faulted pod.
                 recoverUnacknowledgedCommand(using: derivedStatusResponse)
             }
-            podState.handleCancelDosing(deliveryType: .all, bolusNotDelivered: derivedStatusResponse.bolusNotDelivered, at: currentDate)
+            if !faultTimeKnown {
+                assumeBolusDeliveredUntilNow()
+            }
+            podState.handleCancelDosing(deliveryType: .all, bolusNotDelivered: bolusNotDelivered, at: podState.deliveryStoppedAt ?? currentDate)
             podState.updateFromStatusResponse(derivedStatusResponse, at: currentDate)
 
             // Now that the cancel dosing *and* the lastInsulinMeasurements have all been updated,
@@ -359,7 +399,6 @@ class PodCommsSession: MessageTransportDelegate {
                 if let podCommsError = error as? PodCommsError,
                     case .podNotConnected = podCommsError, case .noCertificateFound = podCommsError
                 {
-                    log.debug("@@@ Restoring lastDeliveryStatusReceived for pre-check error")
                     podState.lastDeliveryStatusReceived = savedLastDeliveryStatusReceived
                 }
                 throw error
@@ -438,8 +477,13 @@ class PodCommsSession: MessageTransportDelegate {
             // Not the first time through, check to see if prime bolus was successfully started
             let status = try getStatus()
             if status.podProgressStatus == .priming || status.podProgressStatus == .primingCompleted {
+                // The prime successfully started, update setupProgress and return remaining wait time
                 podState.setupProgress = .priming
                 return podState.primeFinishTime?.timeIntervalSinceNow ?? primeDuration
+            }
+            guard status.podProgressStatus == .pairingCompleted else {
+                log.error("Trying to prime with unexpected pod progress %{public}@", String(describing: status.podProgressStatus))
+                return 0
             }
         }
 
@@ -565,8 +609,9 @@ class PodCommsSession: MessageTransportDelegate {
 
     private func markSetupProgressCompleted(statusResponse: StatusResponse) {
         if (podState.setupProgress != .completed) {
-            podState.setupProgress = .completed
+            // Set before completing setup, so the Pod Change it triggers has the measured prime
             podState.setupUnitsDelivered = statusResponse.insulinDelivered // stash the current insulin delivered value as the baseline
+            podState.setupProgress = .completed
             log.info("Total setup units delivered: %@", String(describing: statusResponse.insulinDelivered))
         }
     }
@@ -645,7 +690,7 @@ class PodCommsSession: MessageTransportDelegate {
         case unacknowledged(error: PodCommsError)
     }
 
-    func bolus(decisionId: UUID?, units: Double, automatic: Bool = false, acknowledgementBeep: Bool = false, completionBeep: Bool = false, programReminderInterval: TimeInterval = 0, extendedUnits: Double = 0.0, extendedDuration: TimeInterval = 0) -> DeliveryCommandResult {
+    func bolus(doseId: UUID?, units: Double, automatic: Bool = false, acknowledgementBeep: Bool = false, completionBeep: Bool = false, programReminderInterval: TimeInterval = 0, extendedUnits: Double = 0.0, extendedDuration: TimeInterval = 0) -> DeliveryCommandResult {
 
         if podState.unacknowledgedCommand != nil {
             do {
@@ -692,7 +737,7 @@ class PodCommsSession: MessageTransportDelegate {
             podState.unacknowledgedCommand = PendingCommand.program(.bolus(volume: units, automatic: automatic), transport.messageNumber, currentDate)
             let statusResponse: StatusResponse = try send([bolusScheduleCommand, bolusExtraCommand])
             podState.unacknowledgedCommand = nil
-            podState.unfinalizedBolus = UnfinalizedDose(decisionId: decisionId, bolusAmount: units, startTime: currentDate, scheduledCertainty: .certain, insulinType: podState.insulinType, automatic: automatic)
+            podState.unfinalizedBolus = UnfinalizedDose(doseId: doseId, bolusAmount: units, startTime: currentDate, scheduledCertainty: .certain, insulinType: podState.insulinType, automatic: automatic)
             podState.updateFromStatusResponse(statusResponse, at: currentDate)
             return DeliveryCommandResult.success(statusResponse: statusResponse)
         } catch PodCommsError.unacknowledgedMessage(let seq, let error) {
@@ -705,7 +750,7 @@ class PodCommsSession: MessageTransportDelegate {
         }
     }
 
-    func setTempBasal(decisionId: UUID?, rate: Double, duration: TimeInterval, isHighTemp: Bool, automatic: Bool, acknowledgementBeep: Bool = false, completionBeep: Bool = false, programReminderInterval: TimeInterval = 0) -> DeliveryCommandResult {
+    func setTempBasal(doseId: UUID?, rate: Double, duration: TimeInterval, isHighTemp: Bool, automatic: Bool, acknowledgementBeep: Bool = false, completionBeep: Bool = false, programReminderInterval: TimeInterval = 0) -> DeliveryCommandResult {
 
         if podState.unacknowledgedCommand != nil {
             do {
@@ -724,7 +769,7 @@ class PodCommsSession: MessageTransportDelegate {
             podState.unacknowledgedCommand = PendingCommand.program(.tempBasal(unitsPerHour: rate, duration: duration, isHighTemp: isHighTemp, automatic: automatic), transport.messageNumber, startTime)
             let status: StatusResponse = try send([tempBasalCommand, tempBasalExtraCommand])
             podState.unacknowledgedCommand = nil
-            podState.unfinalizedTempBasal = UnfinalizedDose(decisionId: decisionId, tempBasalRate: rate, startTime: startTime, duration: duration, isHighTemp: isHighTemp, automatic: automatic, scheduledCertainty: .certain, insulinType: podState.insulinType)
+            podState.unfinalizedTempBasal = UnfinalizedDose(doseId: doseId, tempBasalRate: rate, startTime: startTime, duration: duration, isHighTemp: isHighTemp, automatic: automatic, scheduledCertainty: .certain, insulinType: podState.insulinType)
             podState.updateFromStatusResponse(status, at: currentDate)
             return DeliveryCommandResult.success(statusResponse: status)
         } catch PodCommsError.unacknowledgedMessage(let seq, let error) {
@@ -995,6 +1040,11 @@ class PodCommsSession: MessageTransportDelegate {
         return podInfoResponse
     }
 
+    // A bolus can't run past a pod fault that came before the cancel
+    private func bolusStoppedAt(_ commandDate: Date) -> Date {
+        return min(commandDate, podState.deliveryStoppedAt ?? commandDate)
+    }
+
     // Reconnected to the pod, and we know program was successful based on lastProgrammingMessageSeqNum
     private func unacknowledgedCommandWasReceived(pendingCommand: PendingCommand, podStatus: StatusResponse) {
         switch pendingCommand {
@@ -1007,15 +1057,15 @@ class PodCommsSession: MessageTransportDelegate {
                     podState.unfinalizedTempBasal = dose
                 case .resume:
                     podState.suspendState = .resumed(commandDate)
+                    podState.unfinalizedResume = dose
                 default:
                     break
                 }
             }
         case .stopProgram(let stopProgram, _, let commandDate, _):
             if stopProgram.contains(.bolus), let bolus = podState.unfinalizedBolus, !bolus.isFinished(at: commandDate) {
-                // If the pod is faulted, don't use bolusNotDelivered as this will be handled in handlePodFault()
-                let bolusNotDelivered = podState.isFaulted ? 0 : podStatus.bolusNotDelivered
-                podState.unfinalizedBolus?.cancel(at: commandDate, withRemaining: bolusNotDelivered)
+                let stoppedAt = bolusStoppedAt(commandDate)
+                podState.unfinalizedBolus?.cancel(at: stoppedAt, withRemaining: podStatus.bolusNotDelivered)
             }
             if stopProgram.contains(.tempBasal), let tempBasal = podState.unfinalizedTempBasal, !tempBasal.isFinished(at: commandDate) {
                 podState.unfinalizedTempBasal?.cancel(at: commandDate)
@@ -1051,6 +1101,7 @@ class PodCommsSession: MessageTransportDelegate {
                 case .resume:
                     if !deliveryStatus.suspended {
                         podState.suspendState = .resumed(commandDate)
+                        podState.unfinalizedResume = dose
                         podStatusMatched = true
                     }
                 default:
@@ -1060,9 +1111,8 @@ class PodCommsSession: MessageTransportDelegate {
         case .stopProgram(let stopProgram, _, let commandDate, _):
             if stopProgram.contains(.bolus), let bolus = podState.unfinalizedBolus, !bolus.isFinished(at: commandDate) {
                 if !deliveryStatus.bolusing {
-                    // If the pod is faulted, don't use bolusNotDelivered as this will be handled in handlePodFault()
-                    let bolusNotDelivered = podState.isFaulted ? 0 : podStatus.bolusNotDelivered
-                    podState.unfinalizedBolus?.cancel(at: commandDate, withRemaining: bolusNotDelivered)
+                    let stoppedAt = bolusStoppedAt(commandDate)
+                    podState.unfinalizedBolus?.cancel(at: stoppedAt, withRemaining: podStatus.bolusNotDelivered)
                     podStatusMatched = true
                 }
             }
@@ -1085,15 +1135,15 @@ class PodCommsSession: MessageTransportDelegate {
 
     func recoverUnacknowledgedCommand(using status: StatusResponse) {
         if let pendingCommand = podState.unacknowledgedCommand {
-            self.log.default("Recovering from unacknowledged command %{public}@, status = %{public}@", String(describing: pendingCommand), String(describing: status))
+            log.default("Recovering from unacknowledged command %{public}@, status = %{public}@", String(describing: pendingCommand), String(describing: status))
 
             if status.lastProgrammingMessageSeqNum == pendingCommand.sequence {
-                self.log.default("Unacknowledged command was received by pump")
+                log.default("Unacknowledged command was received by pump")
                 unacknowledgedCommandWasReceived(pendingCommand: pendingCommand, podStatus: status)
             } else if checkCommandAgainstStatus(pendingCommand: pendingCommand, podStatus: status) {
-                self.log.default("Accepted unacknowledged command was received based on pod delivery status of %{public}@", String(describing: status.deliveryStatus))
+                log.default("Accepted unacknowledged command was received based on pod delivery status of %{public}@", String(describing: status.deliveryStatus))
             } else {
-                self.log.default("Unacknowledged command was not received by pump")
+                log.default("Unacknowledged command was not received by pump")
             }
             podState.unacknowledgedCommand = nil
         }

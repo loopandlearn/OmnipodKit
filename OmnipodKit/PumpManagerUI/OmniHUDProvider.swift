@@ -88,7 +88,7 @@ internal class OmniHUDProvider: NSObject, HUDProvider {
     }
 
     static func createHUDView(rawValue: HUDProvider.HUDViewRawState) -> BaseHUDView? {
-        guard let rawReservoirLevel = rawValue["reservoirLevel"] as? ReservoirLevel.RawValue,
+        guard let rawReservoirLevel = rawValue["reservoirLevel"] as? PodReservoirLevel.RawValue,
               let rawReservoirLevelHighlightState = rawValue["reservoirLevelHighlightState"] as? ReservoirLevelHighlightState.RawValue,
               let reservoirLevelHighlightState = ReservoirLevelHighlightState(rawValue: rawReservoirLevelHighlightState)
         else {
@@ -97,7 +97,7 @@ internal class OmniHUDProvider: NSObject, HUDProvider {
 
         let reservoirView: OmniReservoirView?
 
-        let reservoirLevel = ReservoirLevel(rawValue: rawReservoirLevel)
+        let reservoirLevel = PodReservoirLevel(rawValue: rawReservoirLevel)
 
         if let lastStatusDate = rawValue["lastStatusDate"] as? Date {
             reservoirView = OmniReservoirView.instantiate()
