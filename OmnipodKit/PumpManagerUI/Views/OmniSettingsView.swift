@@ -193,6 +193,7 @@ struct OmniSettingsView: View  {
                         .font(.system(size: 28))
                         .fontWeight(.heavy)
                         .fixedSize()
+                        .accessibilityLabel(viewModel.spokenReservoirText(for: reservoirLevel, approximateLevel: viewModel.approximateReservoirLevel))
                 } else {
                     Image(systemName: "exclamationmark.circle.fill")
                         .font(.system(size: 34))
