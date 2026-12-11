@@ -1,5 +1,5 @@
 //
-//  ReservoirFillAmountSettingsView.swift
+//  ReservoirFillAmountView.swift
 //  OmnipodKit
 //
 //  Copyright © 2026 LoopKit Authors. All rights reserved.
@@ -10,7 +10,7 @@ import LoopKitUI
 
 /// Fill amounts used to show an approximate reservoir level while the pod reads 50+ U:
 /// one for the current pod and a default copied to each new pod when pairing.
-struct ReservoirFillAmountSettingsView: View {
+struct ReservoirFillAmountView: View {
 
     var reservoirFillAmount: Int // 0 when not set
 
@@ -28,17 +28,17 @@ struct ReservoirFillAmountSettingsView: View {
 
     var body: some View {
         RoundedCardScrollView {
-            RoundedCard<EmptyView>(
-                title: LocalizedString("Approximate Reservoir", comment: "Title for the approximate reservoir description"),
-                footer: LocalizedString("A Pod only measures its reservoir once 50 U or less remain, and shows 50+ U until then.\n\nWith a fill amount set, the insulin the Pod has used since activation, including priming and cannula insertion, is subtracted from it to show an approximate amount, for example ~145 U. Once the Pod measures 50 U or less, its own reading is always shown.\n\nThe approximation is only as accurate as the fill amount. It is for display only and is not used for dosing or alerts.", comment: "Description text for the approximate reservoir level")
-            )
+            RoundedCard {
+                Text(LocalizedString("Reservoir fill amounts are optional. They let an approximate reservoir level be shown until the reservoir drops to 50 U and the Pod starts reporting the amount. Approximate levels are for display only and are never used for dosing or alerts.", comment: "Description text for the reservoir fill amounts"))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if hasActivePod {
                 RoundedCard(
                     footer: LocalizedString("Fill amount for the current Pod.", comment: "Footer text for the current Pod reservoir fill amount row")
                 ) {
                     NavigationLink(
-                        destination: ReservoirFillAmountView(
+                        destination: ReservoirFillAmountPicker(
                             setDefault: false,
                             initialValue: reservoirFillAmount,
                             onSave: onSaveReservoirFillAmount,
@@ -49,6 +49,7 @@ struct ReservoirFillAmountSettingsView: View {
                         RoundedCardValueRow(
                             label: LocalizedString("Current Pod", comment: "Label for the current Pod reservoir fill amount row"),
                             value: formatReservoirFillAmount(reservoirFillAmount),
+                            spokenValue: spokenReservoirFillAmount(reservoirFillAmount),
                             highlightValue: false,
                             disclosure: true
                         )
@@ -60,7 +61,7 @@ struct ReservoirFillAmountSettingsView: View {
                 footer: LocalizedString("The default fill amount to configure when pairing a new Pod.", comment: "Footer text for the default reservoir fill amount row")
             ) {
                 NavigationLink(
-                    destination: ReservoirFillAmountView(
+                    destination: ReservoirFillAmountPicker(
                         setDefault: true,
                         initialValue: defaultReservoirFillAmount,
                         onSave: onSaveDefaultReservoirFillAmount,
@@ -71,6 +72,7 @@ struct ReservoirFillAmountSettingsView: View {
                     RoundedCardValueRow(
                         label: LocalizedString("Default Fill Amount", comment: "Label for the default reservoir fill amount row"),
                         value: formatReservoirFillAmount(defaultReservoirFillAmount),
+                        spokenValue: spokenReservoirFillAmount(defaultReservoirFillAmount),
                         highlightValue: false,
                         disclosure: true
                     )
@@ -80,12 +82,13 @@ struct ReservoirFillAmountSettingsView: View {
         .navigationTitle(
             LocalizedString("Reservoir Fill Amount", comment: "navigation title for reservoir fill amount settings")
         )
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
-/// Picks a fill amount, or Off, for the current pod or for new pods.
-struct ReservoirFillAmountView: View {
-    /// Off, then the amounts a pod can be filled with
+/// Picks a fill amount, or none, for the current pod or for new pods.
+struct ReservoirFillAmountPicker: View {
+    /// 0 for not set, then the amounts a pod can be filled with
     private static let allowedValues = [0] + ReservoirEstimate.allowedFillAmounts
 
     private let initialValue: Int
@@ -111,10 +114,10 @@ struct ReservoirFillAmountView: View {
 
         if setDefault {
             self.title = LocalizedString("Default Fill Amount", comment: "Title for the default reservoir fill amount picker")
-            self.prompt = LocalizedString("Set the amount of insulin you usually fill a new Pod with. It is configured for each Pod you pair, to show an approximate reservoir level while the Pod reads 50+ U.\n\nChoose Off to show 50+ U.", comment: "Description text for the default reservoir fill amount picker")
+            self.prompt = LocalizedString("Set the amount of insulin you usually fill a new Pod with. It is configured for each Pod you pair, to show an approximate reservoir level while the Pod reads 50+ U.\n\nChoose — to show 50+ U.", comment: "Description text for the default reservoir fill amount picker")
         } else {
             self.title = LocalizedString("Current Pod Fill Amount", comment: "Title for the current Pod reservoir fill amount picker")
-            self.prompt = LocalizedString("Set the amount of insulin the current Pod was filled with, to show an approximate reservoir level while the Pod reads 50+ U.\n\nChoose Off to show 50+ U.", comment: "Description text for the current Pod reservoir fill amount picker")
+            self.prompt = LocalizedString("Set the amount of insulin the current Pod was filled with, to show an approximate reservoir level while the Pod reads 50+ U.\n\nChoose — to show 50+ U.", comment: "Description text for the current Pod reservoir fill amount picker")
         }
     }
 
@@ -122,11 +125,13 @@ struct ReservoirFillAmountView: View {
         GuidePage(content: {
             VStack(alignment: .leading, spacing: 8) {
                 Text(prompt)
+                    .accessibilityLabel(prompt.replacingOccurrences(of: "—", with: spokenReservoirFillAmount(0)))
                 Divider()
                 HStack {
                     Text(title)
                     Spacer()
                     Text(formatReservoirFillAmount(selectedValue))
+                        .accessibilityLabel(spokenReservoirFillAmount(selectedValue))
                 }
                 picker
             }
@@ -148,6 +153,7 @@ struct ReservoirFillAmountView: View {
         Picker(String(""), selection: $selectedValue) {
             ForEach(Self.allowedValues, id: \.self) { value in
                 Text(formatReservoirFillAmount(value))
+                    .accessibilityLabel(spokenReservoirFillAmount(value))
             }
         }.pickerStyle(WheelPickerStyle())
     }
@@ -158,18 +164,26 @@ struct ReservoirFillAmountView: View {
     }
 }
 
-// Display a 0 reservoir fill amount as "Off"
+// Display a 0 reservoir fill amount as not set
 func formatReservoirFillAmount(_ value: Int) -> String {
     if value == 0 {
-        return LocalizedString("Off", comment: "Value text when no reservoir fill amount is set")
+        return "—"
     }
     return String(format: LocalizedString("%1$@ U", comment: "Format string for a reservoir fill amount (1: number of units)"), String(value))
 }
 
-struct ReservoirFillAmountSettingsView_Previews: PreviewProvider {
+// VoiceOver text for a reservoir fill amount, since a dash isn't spoken in a useful way
+func spokenReservoirFillAmount(_ value: Int) -> String {
+    if value == 0 {
+        return LocalizedString("Not set", comment: "Accessibility text when no reservoir fill amount is set")
+    }
+    return formatReservoirFillAmount(value)
+}
+
+struct ReservoirFillAmountView_Previews: PreviewProvider {
     static var previews: some View {
         NavigationView {
-            ReservoirFillAmountSettingsView(
+            ReservoirFillAmountView(
                 reservoirFillAmount: 180,
                 defaultReservoirFillAmount: 200,
                 hasActivePod: true

@@ -573,24 +573,6 @@ struct OmniSettingsView: View  {
                         .foregroundColor(Color.primary)
                 }
 
-                NavigationLink(destination:
-                                ReservoirFillAmountSettingsView(
-                                    reservoirFillAmount: viewModel.reservoirFillAmount,
-                                    defaultReservoirFillAmount: viewModel.defaultReservoirFillAmount,
-                                    hasActivePod: viewModel.podOk,
-                                    onSaveReservoirFillAmount: viewModel.saveReservoirFillAmount,
-                                    onSaveDefaultReservoirFillAmount: viewModel.saveDefaultReservoirFillAmount)
-                               )
-                {
-                    HStack {
-                        FrameworkLocalText("Reservoir Fill Amount", comment: "Text for Reservoir Fill Amount navigation link")
-                            .foregroundColor(Color.primary)
-                        Spacer()
-                        Text(formatReservoirFillAmount(viewModel.noPod ? viewModel.defaultReservoirFillAmount : viewModel.reservoirFillAmount))
-                            .foregroundColor(.secondary)
-                    }
-                }
-
                 NavigationLink(destination: BeepPreferenceSelectionView(initialValue: viewModel.beepPreference, onSave: viewModel.setConfirmationBeeps)) {
                     HStack {
                         FrameworkLocalText("Confidence Reminders", comment: "Text for confidence reminders navigation link")
@@ -635,6 +617,26 @@ struct OmniSettingsView: View  {
                             Text(currentTitle)
                                 .foregroundColor(.secondary)
                         }
+                    }
+                }
+
+                NavigationLink(destination:
+                                ReservoirFillAmountView(
+                                    reservoirFillAmount: viewModel.reservoirFillAmount,
+                                    defaultReservoirFillAmount: viewModel.defaultReservoirFillAmount,
+                                    hasActivePod: viewModel.podOk,
+                                    onSaveReservoirFillAmount: viewModel.saveReservoirFillAmount,
+                                    onSaveDefaultReservoirFillAmount: viewModel.saveDefaultReservoirFillAmount)
+                               )
+                {
+                    let fillAmount = viewModel.noPod ? viewModel.defaultReservoirFillAmount : viewModel.reservoirFillAmount
+                    HStack {
+                        FrameworkLocalText("Reservoir Fill Amount", comment: "Text for Reservoir Fill Amount navigation link")
+                            .foregroundColor(Color.primary)
+                        Spacer()
+                        Text(formatReservoirFillAmount(fillAmount))
+                            .foregroundColor(.secondary)
+                            .accessibilityLabel(spokenReservoirFillAmount(fillAmount))
                     }
                 }
             }

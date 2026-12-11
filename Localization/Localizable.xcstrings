@@ -6844,10 +6844,6 @@
         }
       }
     },
-    "A Pod only measures its reservoir once 50 U or less remain, and shows 50+ U until then.\n\nWith a fill amount set, the insulin the Pod has used since activation, including priming and cannula insertion, is subtracted from it to show an approximate amount, for example ~145 U. Once the Pod measures 50 U or less, its own reading is always shown.\n\nThe approximation is only as accurate as the fill amount. It is for display only and is not used for dosing or alerts." : {
-      "comment" : "Description text for the approximate reservoir level",
-      "extractionState" : "manual"
-    },
     "Abort" : {
       "comment" : "The text for an \"Abort\" button.",
       "extractionState" : "manual",
@@ -7009,6 +7005,10 @@
           }
         }
       }
+    },
+    "About %1$@" : {
+      "comment" : "Accessibility format string for approximate reservoir level (1: approximate reservoir level with units)",
+      "extractionState" : "manual"
     },
     "About %1$@ units remaining at %2$@" : {
       "comment" : "Accessibility format string for approximate reservoir volume (1: localized volume)(2: time)",
@@ -8500,10 +8500,6 @@
           }
         }
       }
-    },
-    "Approximate Reservoir" : {
-      "comment" : "Title for the approximate reservoir description",
-      "extractionState" : "manual"
     },
     "Are you sure you want to cancel Pod setup?" : {
       "comment" : "Alert title for cancel pairing modal",
@@ -39661,7 +39657,7 @@
       }
     },
     "Not set" : {
-      "comment" : "A label displayed when a date picker is not set.",
+      "comment" : "Accessibility text when no reservoir fill amount is set\nA label displayed when a date picker is not set.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -40629,10 +40625,6 @@
           }
         }
       }
-    },
-    "Off" : {
-      "comment" : "Value text when no reservoir fill amount is set",
-      "extractionState" : "manual"
     },
     "Ok" : {
       "comment" : "Action button default text for PodAlerts",
@@ -58248,7 +58240,11 @@
       }
     },
     "Reservoir Fill Amount" : {
-      "comment" : "Text for Reservoir Fill Amount navigation link\nnavigation title for reservoir fill amount settings",
+      "comment" : "Label for reservoir fill amount row on SetupCompleteView\nText for Reservoir Fill Amount navigation link\nnavigation title for reservoir fill amount settings",
+      "extractionState" : "manual"
+    },
+    "Reservoir fill amounts are optional. They let an approximate reservoir level be shown until the reservoir drops to 50 U and the Pod starts reporting the amount. Approximate levels are for display only and are never used for dosing or alerts." : {
+      "comment" : "Description text for the reservoir fill amounts",
       "extractionState" : "manual"
     },
     "Resolving app identity…" : {
@@ -61897,11 +61893,11 @@
         }
       }
     },
-    "Set the amount of insulin the current Pod was filled with, to show an approximate reservoir level while the Pod reads 50+ U.\n\nChoose Off to show 50+ U." : {
+    "Set the amount of insulin the current Pod was filled with, to show an approximate reservoir level while the Pod reads 50+ U.\n\nChoose — to show 50+ U." : {
       "comment" : "Description text for the current Pod reservoir fill amount picker",
       "extractionState" : "manual"
     },
-    "Set the amount of insulin you usually fill a new Pod with. It is configured for each Pod you pair, to show an approximate reservoir level while the Pod reads 50+ U.\n\nChoose Off to show 50+ U." : {
+    "Set the amount of insulin you usually fill a new Pod with. It is configured for each Pod you pair, to show an approximate reservoir level while the Pod reads 50+ U.\n\nChoose — to show 50+ U." : {
       "comment" : "Description text for the default reservoir fill amount picker",
       "extractionState" : "manual"
     },
@@ -79023,11 +79019,11 @@
       }
     },
     "~%1$@" : {
-      "comment" : "Format string for approximate reservoir level while the pod reads above its max measurable threshold. (1: approximate reservoir level with units)",
+      "comment" : "Format string for approximate reservoir level while the pod reads 50+ U. (1: approximate reservoir level with units)",
       "extractionState" : "manual"
     },
     "~%@U" : {
-      "comment" : "Format string for approximate reservoir volume while the pod reads above its maximum reading. (1: The localized volume)",
+      "comment" : "Format string for approximate reservoir volume while the pod reads 50+ U. (1: The localized volume)",
       "extractionState" : "manual"
     }
   },

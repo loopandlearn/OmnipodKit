@@ -513,7 +513,7 @@ class OmniSettingsViewModel: ObservableObject {
     func reservoirText(for level: PodReservoirLevel, approximateLevel: Double? = nil) -> String {
         if case .aboveThreshold = level, let approximateLevel {
             // "~" marks the amount as approximated from the fill amount
-            return String(format: LocalizedString("~%1$@", comment: "Format string for approximate reservoir level while the pod reads above its max measurable threshold. (1: approximate reservoir level with units)"),
+            return String(format: LocalizedString("~%1$@", comment: "Format string for approximate reservoir level while the pod reads 50+ U. (1: approximate reservoir level with units)"),
                           ReservoirLevel.measured(units: approximateLevel).formatted())
         }
         return level.pumpReservoirLevel.formatted()

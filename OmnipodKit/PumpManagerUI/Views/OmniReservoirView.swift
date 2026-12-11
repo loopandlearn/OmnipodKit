@@ -90,7 +90,7 @@ final class OmniReservoirView: LevelHUDView, NibLoadable {
                 if let approximateReservoirLevel = approximateReservoirLevel, let units = numberFormatter.string(from: approximateReservoirLevel) {
                     // "~" marks the volume as approximated from the fill amount
                     volumeLabel.isHidden = false
-                    volumeLabel.text = String(format: LocalizedString("~%@U", comment: "Format string for approximate reservoir volume while the pod reads above its maximum reading. (1: The localized volume)"), units)
+                    volumeLabel.text = String(format: LocalizedString("~%@U", comment: "Format string for approximate reservoir volume while the pod reads 50+ U. (1: The localized volume)"), units)
                     accessibilityValue = String(format: LocalizedString("About %1$@ units remaining at %2$@", comment: "Accessibility format string for approximate reservoir volume (1: localized volume)(2: time)"), units, time)
                 } else {
                     volumeLabel.isHidden = true
