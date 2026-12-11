@@ -18,6 +18,8 @@ struct SetupCompleteView: View {
 
     
     private var onSaveScheduledExpirationReminder: ((_ selectedDate: Date?, _ completion: @escaping (_ error: Error?) -> Void) -> Void)?
+    private var onSaveReservoirFillAmount: ((_ selectedValue: Int) -> Void)?
+    private var onSaveDefaultReservoirFillAmount: ((_ selectedValue: Int) -> Void)?
     private var didFinish: () -> Void
     private var didRequestDeactivation: () -> Void
     private var dateFormatter: DateFormatter
@@ -26,14 +28,22 @@ struct SetupCompleteView: View {
 
     @State private var scheduleReminderDateEditViewIsShown: Bool = false
 
+    @State private var reservoirFillAmount: Int // 0 when not set
+
+    @State private var defaultReservoirFillAmount: Int // 0 when not set
+
     var allowedDates: [Date]
 
-    init(scheduledReminderDate: Date?, dateFormatter: DateFormatter, allowedDates: [Date], onSaveScheduledExpirationReminder: ((_ selectedDate: Date?, _ completion: @escaping (_ error: Error?) -> Void) -> Void)?, didFinish: @escaping () -> Void, didRequestDeactivation: @escaping () -> Void)
+    init(scheduledReminderDate: Date?, dateFormatter: DateFormatter, allowedDates: [Date], onSaveScheduledExpirationReminder: ((_ selectedDate: Date?, _ completion: @escaping (_ error: Error?) -> Void) -> Void)?, reservoirFillAmount: Int, defaultReservoirFillAmount: Int, onSaveReservoirFillAmount: ((_ selectedValue: Int) -> Void)?, onSaveDefaultReservoirFillAmount: ((_ selectedValue: Int) -> Void)?, didFinish: @escaping () -> Void, didRequestDeactivation: @escaping () -> Void)
     {
         self._scheduledReminderDate = State(initialValue: scheduledReminderDate)
         self.dateFormatter = dateFormatter
         self.allowedDates = allowedDates
         self.onSaveScheduledExpirationReminder = onSaveScheduledExpirationReminder
+        self._reservoirFillAmount = State(initialValue: reservoirFillAmount)
+        self._defaultReservoirFillAmount = State(initialValue: defaultReservoirFillAmount)
+        self.onSaveReservoirFillAmount = onSaveReservoirFillAmount
+        self.onSaveDefaultReservoirFillAmount = onSaveDefaultReservoirFillAmount
         self.didFinish = didFinish
         self.didRequestDeactivation = didRequestDeactivation
     }
@@ -74,6 +84,29 @@ struct SetupCompleteView: View {
             }
             .padding(.bottom, 8)
             .accessibility(sortPriority: 1)
+
+            // A separate list row, since tapping a row opens every NavigationLink in it
+            NavigationLink(
+                destination: ReservoirFillAmountView(
+                    reservoirFillAmount: reservoirFillAmount,
+                    defaultReservoirFillAmount: defaultReservoirFillAmount,
+                    hasActivePod: true,
+                    onSaveReservoirFillAmount: { newValue in
+                        onSaveReservoirFillAmount?(newValue)
+                        reservoirFillAmount = newValue
+                    },
+                    onSaveDefaultReservoirFillAmount: { newValue in
+                        onSaveDefaultReservoirFillAmount?(newValue)
+                        defaultReservoirFillAmount = newValue
+                    })
+            ) {
+                RoundedCardValueRow(
+                    label: LocalizedString("Reservoir Fill Amount", comment: "Label for reservoir fill amount row on SetupCompleteView"),
+                    value: formatReservoirFillAmount(reservoirFillAmount),
+                    spokenValue: spokenReservoirFillAmount(reservoirFillAmount),
+                    highlightValue: false
+                )
+            }
         }) {
             Button(action: {
                 didFinish()
@@ -106,6 +139,10 @@ struct SetupCompleteView_Previews: PreviewProvider {
             allowedDates: [Date()],
             onSaveScheduledExpirationReminder: { (date, completion) in
             },
+            reservoirFillAmount: 150,
+            defaultReservoirFillAmount: 200,
+            onSaveReservoirFillAmount: { _ in },
+            onSaveDefaultReservoirFillAmount: { _ in },
             didFinish: {
             },
             didRequestDeactivation: {

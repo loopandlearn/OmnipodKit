@@ -364,6 +364,14 @@ class OmniUICoordinator: UINavigationController, PumpManagerOnboarding, Completi
                     }
                     self?.pumpManager.updateExpirationReminder(intervalBeforeExpiration, completion: completion)
                 },
+                reservoirFillAmount: Int(pumpManager.reservoirFillAmount ?? 0),
+                defaultReservoirFillAmount: Int(pumpManager.defaultReservoirFillAmount ?? 0),
+                onSaveReservoirFillAmount: { [weak self] newValue in
+                    self?.pumpManager.reservoirFillAmount = newValue > 0 ? Double(newValue) : nil
+                },
+                onSaveDefaultReservoirFillAmount: { [weak self] newValue in
+                    self?.pumpManager.defaultReservoirFillAmount = newValue > 0 ? Double(newValue) : nil
+                },
                 didFinish: { [weak self] in
                     self?.stepFinished()
                 },
