@@ -93,13 +93,15 @@ public class OmniPumpManager: RileyLinkPumpManager {
         basalDeliveryState(for: state) == .pumpInoperable
     }
 
+    public var localizedInoperableDescription: String? {
+        state.podState?.localizedFaultDescription
+    }
+
     // This string should match the PumpManagerIdentifier string.
     public let pluginIdentifier: String = "Omni"
 
     // The displayed Insulin Pump name in Loop Settings and in the Pump Settings view
     public var localizedTitle: String
-
-    static let podAlarmNotificationIdentifier = "Omni:\(LoopNotificationCategory.pumpFault.rawValue)"
 
     private lazy var cancellables = Set<AnyCancellable>()
 
@@ -115,6 +117,9 @@ public class OmniPumpManager: RileyLinkPumpManager {
             podComms = erosPodComms
         case dashType, omnipod5Type:
             let blePodComms = BlePodComms.init(podState: state.podState, podType: podType, myId: state.controllerId, podId: state.podId)
+            // Before the first foreground event can pre-connect: a pod handed over by another
+            // controller is never held between commands, so that controller can take it back.
+            blePodComms.setHoldsConnectionBetweenCommands(!state.configuredByAnotherController)
             podComms = blePodComms
         default:
             podComms = PodComms(podState: state.podState, podType: podType)
@@ -126,6 +131,12 @@ public class OmniPumpManager: RileyLinkPumpManager {
         super.init(rileyLinkDeviceProvider: rileyLinkDeviceProvider)
 
         finishInit(podType: state.podType)
+
+        // Honor a persisted release (ExclusiveDeviceControl): BlePodComms connects at construction,
+        // and a relaunch must not take the pod back from the controller holding it.
+        if state.podConnectionReleased {
+            (podComms as? BlePodComms)?.releaseConnection()
+        }
     }
 
     // Common initialization used after all mandatory fields are initialized
@@ -181,7 +192,17 @@ public class OmniPumpManager: RileyLinkPumpManager {
         deviceProvider.delegate = self
     }
 
-    private var podComms: PodComms {
+    /// PluginConfigurationSharing: build from another controller's export (+DeviceHandoff).
+    public required convenience init?(adopting configuration: SharedPluginConfiguration, localState: [String: Any]?) {
+        guard let rawState = OmniPumpManager.adoptedRawState(from: configuration, localState: localState) else {
+            return nil
+        }
+        self.init(rawState: rawState)
+        connectClock?.beginAttempt(adoptedHandle: state.podState?.bleIdentifier)
+    }
+
+    // Internal (was private) for +DeviceHandoff, which drives the BLE layer's release and take.
+    internal var podComms: PodComms {
         get {
             return lockedPodComms.value
         }
@@ -208,7 +229,8 @@ public class OmniPumpManager: RileyLinkPumpManager {
         return lockedState.value
     }
 
-    private func setState(_ changes: (_ state: inout OmniPumpManagerState) -> Void) -> Void {
+    // Internal (was private) for +DeviceHandoff, which keeps the hand-off flags.
+    internal func setState(_ changes: (_ state: inout OmniPumpManagerState) -> Void) -> Void {
         return setStateWithResult(changes)
     }
 
@@ -316,6 +338,9 @@ public class OmniPumpManager: RileyLinkPumpManager {
     private let lockedState: Locked<OmniPumpManagerState>
 
     private let lockedIsDeactivating = Locked(false)
+
+    /// The Deactivate Pod under way, if any (`deactivateAndForgetPod`).
+    private let podDeactivation = SharedRun()
 
     private let statusObservers = WeakSynchronizedSet<PumpManagerStatusObserver>()
 
@@ -1214,11 +1239,29 @@ extension OmniPumpManager {
     }
 
     func forgetPod(completion: @escaping () -> Void) {
+        forgetPod(bookingDiscardedDosing: true, completion: completion)
+    }
 
-        self.podComms.handleDiscardedPodDosing(podTime: podTime, reservoirLevel: reservoirLevel?.rawValue)
+    /// Without `bookingDiscardedDosing`, another controller ended the pod and booked its last delivery
+    /// (OmniPumpManager+DeviceHandoff).
+    func forgetPod(bookingDiscardedDosing: Bool, completion: @escaping () -> Void) {
+
+        if bookingDiscardedDosing {
+            self.podComms.handleDiscardedPodDosing(podTime: podTime, reservoirLevel: reservoirLevel?.rawValue)
+        }
 
         if let podState = state.podState {
             reportPodEnded(podState)
+        }
+
+        // The pod's fault alert and its repeating reminder go with the pod.
+        if let fault = state.podState?.fault {
+            let retracted = Self.podFaultAlertIdentifiers(managerIdentifier: pluginIdentifier, fault: fault)
+            pumpDelegate.notify { delegate in
+                for identifier in retracted {
+                    await delegate?.retractAlert(identifier: identifier)
+                }
+            }
         }
 
         self.podComms.forgetPod()
@@ -1732,6 +1775,12 @@ extension OmniPumpManager {
 
     // Used to serialize a set of Pod Commands for a given session - vectors to correct version
     private func runSession(withName name: String, _ block: @escaping (_ result: PodComms.SessionRunResult) -> Void) {
+        // A controller that has released the pod takes no commands until it takes control again.
+        if state.podConnectionReleased {
+            log.default("'%{public}@' refused — control of the pod is released", name)
+            block(.failure(.podNotConnected))
+            return
+        }
         if let blePodComms = self.podComms as? BlePodComms {
             blePodComms.bleRunSession(withName: name, block)
         } else if let erosPodComms = self.podComms as? ErosPodComms {
@@ -2674,6 +2723,19 @@ extension OmniPumpManager: PumpManager {
     }
 
     public func ensureCurrentPumpData(completion: ((Date?) -> Void)?) {
+        // A mocked pod has no radio, so a status fetch would always fail: stamp a fresh measurement
+        // and report now, as refreshDeliveredUnits does.
+        if mocksPod, state.podState != nil {
+            setState { state in
+                var pod = state.podState
+                let delivered = pod?.lastInsulinMeasurements?.delivered ?? pod?.setupUnitsDelivered ?? Pod.primeUnits
+                pod?.lastInsulinMeasurements = PodInsulinMeasurements(
+                    insulinDelivered: delivered, reservoirLevel: nil, validTime: Date())
+                state.updatePodStateFromPodComms(pod)
+            }
+            completion?(Date())
+            return
+        }
         let shouldFetchStatus = setStateWithResult { (state) -> Bool? in
             guard state.hasActivePod else {
                 return nil // No active pod
@@ -2890,6 +2952,12 @@ extension OmniPumpManager: PumpManager {
         // Legal duration values are [virtual] zero (to cancel current temp basal) or between 30 min and 12 hours
         guard duration < .ulpOfOne || (duration >= .minutes(30) && duration <= .hours(12)) else {
             completion(.configuration(OmniPumpManagerError.invalidSetting))
+            return
+        }
+
+        // A mocked pod has no radio; cancelling with no temp running changes nothing on it.
+        if mocksPod, duration < .ulpOfOne, podState.unfinalizedTempBasal == nil {
+            completion(nil)
             return
         }
 
@@ -3379,13 +3447,86 @@ extension OmniPumpManager: PumpManager {
                                      type: .alarm)
             try? await delegate?.pumpManager(self, hasNewPumpEvents: [event], lastReconciliation: self.lastSync, replacePendingEvents: false)
 
-            let content = Alert.Content(title: fault.faultEventCode.notificationTitle,
-                                        body: fault.faultEventCode.notificationBody,
-                                        acknowledgeActionButtonLabel: LocalizedString("OK", comment: "Alert acknowledgment OK button"))
-            await delegate?.issueAlert(Alert(identifier: Alert.Identifier(managerIdentifier: OmniPumpManager.podAlarmNotificationIdentifier,
-                                                                    alertIdentifier: fault.faultEventCode.description),
-                                       foregroundContent: content, backgroundContent: content,
-                                       trigger: .immediate))
+            // The alert now, and a repeating reminder that keeps its Deactivate Pod action in reach
+            // until the pod is forgotten, as the suspend-ended alert repeats.
+            await delegate?.issueAlert(Self.podFaultAlert(managerIdentifier: self.pluginIdentifier, fault: fault, repeating: false))
+            await delegate?.issueAlert(Self.podFaultAlert(managerIdentifier: self.pluginIdentifier, fault: fault, repeating: true))
+        }
+    }
+
+    // MARK: - Pod fault alert
+
+    /// The fault alert's action that deactivates the pod, as the pod settings' Deactivate Pod does.
+    static let deactivatePodAlertAction = "deactivatePod"
+
+    /// How often the fault alert's reminder repeats until the faulted pod is forgotten.
+    static let podFaultAlertRepeatInterval: TimeInterval = .minutes(15)
+
+    static let podDeactivationFailedAlertIdentifier = "podDeactivationFailed"
+
+    /// The pod's fault alarm, with the action that ends it. Filed under the manager's own identifier,
+    /// so the host passes the looper's choice to `handleAlertAction`. The repeating reminder is the
+    /// same alert under its own identifier.
+    static func podFaultAlert(managerIdentifier: String, fault: DetailedStatus, repeating: Bool) -> Alert {
+        let content = Alert.Content(title: fault.faultEventCode.notificationTitle,
+                                    body: fault.faultEventCode.notificationBody,
+                                    actions: [
+                                        Alert.UserAlertAction(label: LocalizedString("OK", comment: "Alert acknowledgment OK button"),
+                                                              identifier: "acknowledge"),
+                                        Alert.UserAlertAction(label: LocalizedString("Deactivate Pod", comment: "Pod fault alert action that deactivates the pod"),
+                                                              identifier: deactivatePodAlertAction, style: .destructive),
+                                    ])
+        let alertIdentifier = fault.faultEventCode.description + (repeating ? "-repeating" : "")
+        return Alert(identifier: Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: alertIdentifier),
+                     foregroundContent: content, backgroundContent: content,
+                     trigger: repeating ? .repeating(repeatInterval: podFaultAlertRepeatInterval) : .immediate)
+    }
+
+    /// Every alert a faulted pod can have showing or scheduled: retracted when the pod is forgotten.
+    static func podFaultAlertIdentifiers(managerIdentifier: String, fault: DetailedStatus) -> [Alert.Identifier] {
+        [podFaultAlert(managerIdentifier: managerIdentifier, fault: fault, repeating: false).identifier,
+         podFaultAlert(managerIdentifier: managerIdentifier, fault: fault, repeating: true).identifier,
+         Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: podDeactivationFailedAlertIdentifier)]
+    }
+
+    /// Told when the fault alert's Deactivate Pod failed, with the action to try it again.
+    static func podDeactivationFailedAlert(managerIdentifier: String, error: Error) -> Alert {
+        let content = Alert.Content(title: LocalizedString("Pod Not Deactivated", comment: "Alert title when deactivating the pod from its fault alert failed"),
+                                    body: error.localizedDescription,
+                                    actions: [
+                                        Alert.UserAlertAction(label: LocalizedString("OK", comment: "Alert acknowledgment OK button"),
+                                                              identifier: "acknowledge"),
+                                        Alert.UserAlertAction(label: LocalizedString("Try Again", comment: "Alert action that tries again to deactivate the faulted pod"),
+                                                              identifier: deactivatePodAlertAction, style: .destructive),
+                                    ])
+        return Alert(identifier: Alert.Identifier(managerIdentifier: managerIdentifier, alertIdentifier: podDeactivationFailedAlertIdentifier),
+                     foregroundContent: content, backgroundContent: content, trigger: .immediate)
+    }
+
+    /// The pod settings' Deactivate Pod: deactivate, then forget the pod, booking its end here.
+    /// The fault alert, its reminder and the watch's button can each ask while another's request
+    /// is still running, and `deactivatePod` does not handle concurrent calls: a request made
+    /// meanwhile waits for the one under way and ends as it does.
+    func deactivateAndForgetPod() async throws {
+        try await podDeactivation.start { [weak self] in
+            try await self?.deactivateThenForgetPod()
+        }.value
+    }
+
+    private func deactivateThenForgetPod() async throws {
+        let error: OmniPumpManagerError? = await withCheckedContinuation { done in
+            DispatchQueue.main.async { self.deactivatePod { done.resume(returning: $0) } }
+        }
+        if let error { throw error }
+        // The deactivation reports from inside its session, and the status read queued at its connection
+        // runs next. Forgetting the pod now would cut that read off and hold the main thread on the pod's
+        // state until the read gave up, while the read waited on the main thread to store doses. The pod
+        // settings leave a tap between the two steps; here the queued sessions end first.
+        await withCheckedContinuation { done in
+            self.podComms.afterQueuedSessions { done.resume() }
+        }
+        await withCheckedContinuation { done in
+            DispatchQueue.main.async { self.forgetPod { done.resume() } }
         }
     }
 
@@ -3465,6 +3606,11 @@ extension OmniPumpManager: PodCommsDelegate {
     // Not used for Eros pods
     func podCommsDidEstablishSession(_ podComms: PodComms) {
 
+        // ExclusiveDeviceControl readiness, before the setup guard: a taken pod is already set up.
+        pumpDelegate.notify { (delegate) in
+            await delegate?.deviceManagerControlDidBecomeReady(self)
+        }
+
         guard podComms.podState?.isSetupComplete == true else {
             self.log.debug("### Skipping post-connect processing with incomplete setup")
             return
@@ -3534,9 +3680,51 @@ extension OmniPumpManager: AlertSoundVendor {
 }
 
 
+/// Work that must not overlap itself: a request made while a run is under way gets that run, not
+/// a second one.
+final class SharedRun {
+    private let lock = NSLock()
+    private var underWay: Task<Void, Error>?
+
+    /// The run under way, or a new run of `work` when there is none.
+    func start(_ work: @escaping () async throws -> Void) -> Task<Void, Error> {
+        lock.lock()
+        defer { lock.unlock() }
+        if let underWay { return underWay }
+        let run = Task { [weak self] in
+            defer { self?.ended() }
+            try await work()
+        }
+        underWay = run
+        return run
+    }
+
+    private func ended() {
+        lock.lock()
+        underWay = nil
+        lock.unlock()
+    }
+}
+
 // MARK: - AlertResponder implementation
 
 extension OmniPumpManager {
+    /// The fault alert's Deactivate Pod. Only a faulted pod: an alert left over from an earlier pod
+    /// ends nothing on a working one. A failure is told in an alert of its own, since the host gets
+    /// no error; that alert offers the same action again.
+    public func handleAlertAction(actionIdentifier: String, from alert: Alert) async throws {
+        guard actionIdentifier == Self.deactivatePodAlertAction, state.podState?.fault != nil else { return }
+        do {
+            try await deactivateAndForgetPod()
+        } catch {
+            log.error("Deactivating the pod from its fault alert failed: %{public}@", String(describing: error))
+            let failed = Self.podDeactivationFailedAlert(managerIdentifier: pluginIdentifier, error: error)
+            pumpDelegate.notify { delegate in
+                await delegate?.issueAlert(failed)
+            }
+        }
+    }
+
     public func acknowledgeAlert(alertIdentifier: Alert.AlertIdentifier) async throws {
         guard self.hasActivePod else {
             return

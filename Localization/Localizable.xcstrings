@@ -8489,6 +8489,9 @@
         }
       }
     },
+    "Another device is using the pod" : {
+      "comment" : "Error message when the pod shows another controller has run it since this one"
+    },
     "Are you sure you want to cancel Pod setup?" : {
       "comment" : "Alert title for cancel pairing modal",
       "extractionState" : "manual",
@@ -51500,6 +51503,9 @@
         }
       }
     },
+    "Pod Not Deactivated" : {
+      "comment" : "Alert title when deactivating the pod from its fault alert failed"
+    },
     "Pod Occlusion" : {
       "comment" : "Error message for reservoir view when pod occlusion checks failed\nStatus highlight message for occlusion alarm.",
       "extractionState" : "manual",
@@ -53142,6 +53148,10 @@
           }
         }
       }
+    },
+    "Pod working" : {
+      "comment" : "Watch: the pod's controls when the pod needs nothing",
+      "extractionState" : "manual"
     },
     "Poor signal strength" : {
       "comment" : "Format string for poor pod signal strength",
@@ -71918,6 +71928,9 @@
           }
         }
       }
+    },
+    "Try Again" : {
+      "comment" : "Alert action that tries again to deactivate the faulted pod"
     },
     "Turn bluetooth on" : {
       "comment" : "recoverySuggestion for BluetoothManagerError.bluetoothNotAvailable(.poweredOff)",
