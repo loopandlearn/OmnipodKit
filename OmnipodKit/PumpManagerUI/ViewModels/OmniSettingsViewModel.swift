@@ -673,7 +673,7 @@ extension OmniPumpManager {
             lotNumber: podState.lotNo,
             sequenceNumber: podState.lotSeq,
             firmwareVersion: podState.firmwareVersion,
-            bleFirmwareVersion: podState.iFirmwareVersion,
+            iFirmwareVersion: podState.iFirmwareVersion,
             deviceName: deviceName,
             totalDelivery: podState.lastInsulinMeasurements?.delivered,
             lastStatus: podState.lastInsulinMeasurements?.validTime,
