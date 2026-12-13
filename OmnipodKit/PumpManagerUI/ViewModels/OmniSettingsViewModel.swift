@@ -110,6 +110,15 @@ class OmniSettingsViewModel: ObservableObject {
     // Default low reservoir alert value for new pods
     @Published var defaultLowReservoirAlertValue: Int
 
+    // Units the current pod was filled with, 0 when not set
+    @Published var reservoirFillAmount: Int
+
+    // Fill amount to use when pairing a new pod, 0 when not set
+    @Published var defaultReservoirFillAmount: Int
+
+    // Approximate insulin left while the pod reads 50+ U, nil when not available
+    @Published var approximateReservoirLevel: Double?
+
     @Published var basalDeliveryState: PumpManagerStatus.BasalDeliveryState?
 
     @Published var basalDeliveryRate: Double?
@@ -277,6 +286,9 @@ class OmniSettingsViewModel: ObservableObject {
         expirationReminderDefault = Int(pumpManager.defaultExpirationReminderOffset.hours)
         lowReservoirAlertValue = Int(pumpManager.state.lowReservoirReminderValue)
         defaultLowReservoirAlertValue = Int(pumpManager.state.defaultLowReservoirReminderValue)
+        reservoirFillAmount = Int(pumpManager.reservoirFillAmount ?? 0)
+        defaultReservoirFillAmount = Int(pumpManager.defaultReservoirFillAmount ?? 0)
+        approximateReservoirLevel = pumpManager.approximateReservoirLevel
         podCommState = pumpManager.podCommState
         beepPreference = pumpManager.beepPreference
         silencePodPreference = pumpManager.silencePod ? .enabled : .disabled
@@ -396,6 +408,17 @@ class OmniSettingsViewModel: ObservableObject {
         }
     }
 
+    func saveReservoirFillAmount(_ selectedValue: Int) {
+        pumpManager.reservoirFillAmount = selectedValue > 0 ? Double(selectedValue) : nil
+        reservoirFillAmount = selectedValue
+        approximateReservoirLevel = pumpManager.approximateReservoirLevel
+    }
+
+    func saveDefaultReservoirFillAmount(_ selectedValue: Int) {
+        pumpManager.defaultReservoirFillAmount = selectedValue > 0 ? Double(selectedValue) : nil
+        defaultReservoirFillAmount = selectedValue
+    }
+
     func playTestBeeps() async throws {
         try await pumpManager.playTestBeeps()
     }
@@ -487,8 +510,22 @@ class OmniSettingsViewModel: ObservableObject {
         }
     }
 
-    func reservoirText(for level: PodReservoirLevel) -> String {
-        level.pumpReservoirLevel.formatted()
+    func reservoirText(for level: PodReservoirLevel, approximateLevel: Double? = nil) -> String {
+        if case .aboveThreshold = level, let approximateLevel {
+            // "~" marks the amount as approximated from the fill amount
+            return String(format: LocalizedString("~%1$@", comment: "Format string for approximate reservoir level while the pod reads 50+ U. (1: approximate reservoir level with units)"),
+                          ReservoirLevel.measured(units: approximateLevel).formatted())
+        }
+        return level.pumpReservoirLevel.formatted()
+    }
+
+    /// VoiceOver text for the reservoir level, with the "~" of an approximate level spoken as a word
+    func spokenReservoirText(for level: PodReservoirLevel, approximateLevel: Double? = nil) -> String {
+        if case .aboveThreshold = level, let approximateLevel {
+            return String(format: LocalizedString("About %1$@", comment: "Accessibility format string for approximate reservoir level (1: approximate reservoir level with units)"),
+                          ReservoirLevel.measured(units: approximateLevel).formatted())
+        }
+        return reservoirText(for: level)
     }
 
     var suspendResumeActionText: String {
@@ -573,6 +610,8 @@ extension OmniSettingsViewModel: PodStateObserver {
         lifeState = self.pumpManager.lifeState
         basalDeliveryRate = self.pumpManager.basalDeliveryRate
         reservoirLevel = self.pumpManager.reservoirLevel
+        approximateReservoirLevel = self.pumpManager.approximateReservoirLevel
+        reservoirFillAmount = Int(self.pumpManager.reservoirFillAmount ?? 0)
         activatedAt = state?.activatedAt
         expiresAt = state?.expiresAt
         reservoirLevelHighlightState = self.pumpManager.reservoirLevelHighlightState

@@ -41,12 +41,14 @@ struct RoundedCardFooter: View {
 struct RoundedCardValueRow: View {
     var label: String
     var value: String
+    var spokenValue: String? // VoiceOver text for the value, when it differs from what's shown
     var highlightValue: Bool
     var disclosure: Bool
 
-    init(label: String, value: String, highlightValue: Bool = false, disclosure: Bool = false) {
+    init(label: String, value: String, spokenValue: String? = nil, highlightValue: Bool = false, disclosure: Bool = false) {
         self.label = label
         self.value = value
+        self.spokenValue = spokenValue
         self.highlightValue = highlightValue
         self.disclosure = disclosure
     }
@@ -60,6 +62,7 @@ struct RoundedCardValueRow: View {
             Text(value)
                 .fixedSize(horizontal: true, vertical: true)
                 .foregroundColor(highlightValue ? .accentColor : .secondary)
+                .accessibilityLabel(spokenValue ?? value)
             if disclosure {
                 Image(systemName: "chevron.right")
                     .imageScale(.small)
