@@ -67,7 +67,7 @@ extension PodCommsError: LocalizedError {
         case .invalidAddress(address: let address, expectedAddress: let expectedAddress):
             return String(format: LocalizedString("Invalid address %1$@, expected %2$@",
                 comment: "Error message for when unexpected address is received (1: received address) (2: expected address)"),
-                String(format: "0x%X", address), String(format: "0x%X", expectedAddress))
+                String(format: "0x%08x", address), String(format: "0x%08x", expectedAddress))
         case .noRileyLinkAvailable:
             return LocalizedString("No RileyLink available", comment: "Error message shown when no response from pod was received")
         case .podNotConnected:
