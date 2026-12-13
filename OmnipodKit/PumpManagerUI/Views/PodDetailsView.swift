@@ -17,7 +17,7 @@ struct PodDetails {
     var lotNumber: UInt32
     var sequenceNumber: UInt32
     var firmwareVersion: String
-    var bleFirmwareVersion: String
+    var iFirmwareVersion: String
     var deviceName: String?
     var totalDelivery: Double?
     var lastStatus: Date?
@@ -130,7 +130,11 @@ struct PodDetailsView: View {
             }
             row(LocalizedString("Sequence Number", comment: "description label for sequence number pod details row"), value: String(format: "%07d", podDetails.sequenceNumber))
             row(LocalizedString("Firmware Version", comment: "description label for firmware version pod details row"), value: podDetails.firmwareVersion)
-            row(LocalizedString("BLE Firmware Version", comment: "description label for ble firmware version pod details row"), value: podDetails.bleFirmwareVersion)
+            if podDetails.podType.isEros {
+                row(LocalizedString("RF Firmware Version", comment: "description label for rf firmware version pod details row"), value: podDetails.iFirmwareVersion)
+            } else {
+                row(LocalizedString("BLE Firmware Version", comment: "description label for ble firmware version pod details row"), value: podDetails.iFirmwareVersion)
+            }
             row(LocalizedString("Total Delivery", comment: "description label for total delivery pod details row"), value: totalDeliveryText)
             row(LocalizedString("Pod Hours", comment: "description label for pod hours pod details row"), value: podHoursText)
             if let activatedAt = podDetails.activatedAt {
@@ -171,6 +175,6 @@ struct PodDetailsView: View {
 
 struct PodDetailsView_Previews: PreviewProvider {
     static var previews: some View {
-        PodDetailsView(podDetails: PodDetails(podType: dashType, address: 0x17012345, lotNumber: 123456789, sequenceNumber: 1234567, firmwareVersion: "4.3.2", bleFirmwareVersion: "1.2.3", deviceName: "DashPreviewPod", totalDelivery: 99, lastStatus: Date(), fault: nil, activatedAt: Date().addingTimeInterval(.days(2)), deliveryStoppedAt: nil, podTime: .days(2)), title: "Pod Details")
+        PodDetailsView(podDetails: PodDetails(podType: dashType, address: 0x17012345, lotNumber: 123456789, sequenceNumber: 1234567, firmwareVersion: "4.3.2", iFirmwareVersion: "1.2.3", deviceName: "DashPreviewPod", totalDelivery: 99, lastStatus: Date(), fault: nil, activatedAt: Date().addingTimeInterval(.days(2)), deliveryStoppedAt: nil, podTime: .days(2)), title: "Pod Details")
     }
 }

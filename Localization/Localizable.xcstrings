@@ -31054,6 +31054,9 @@
         }
       }
     },
+    "Invalid address %1$@, expected %2$@" : {
+      "comment" : "Error message for when unexpected address is received (1: received address) (2: expected address)"
+    },
     "Invalid address 0x%x. Expected 0x%x" : {
       "comment" : "Error message for when unexpected address is received (1: received address) (2: expected address)",
       "extractionState" : "manual",
@@ -59588,6 +59591,9 @@
           }
         }
       }
+    },
+    "RF Firmware Version" : {
+      "comment" : "description label for rf firmware version pod details row"
     },
     "RileyLink" : {
       "comment" : "Title string for PodKeepAlive.rileyLink",
