@@ -257,6 +257,33 @@ class PodCommsSessionTests: XCTestCase, PodCommsSessionDelegate {
         XCTAssertEqual(stoppedAt, tempBasal.finishTime)
     }
 
+    func testFaultMinuteBeforeThePodsLastAnswerStopsDeliveryAtThatAnswer() {
+        let activatedAt = Date().addingTimeInterval(.hours(-3))
+        podState.expiresAt = activatedAt + Pod.nominalPodLife
+        // The pod accepted a temp basal 40 s into the fault's minute, so the fault time (minute 100) is before it started
+        let tempBasalStart = activatedAt + .minutes(100) + 40
+        let lastAnswer = tempBasalStart + 1
+        podState.unfinalizedTempBasal = UnfinalizedDose(doseId: nil, tempBasalRate: 1, startTime: tempBasalStart, duration: .minutes(30), isHighTemp: false, automatic: true, scheduledCertainty: .certain, insulinType: .novolog)
+        podState.podTimeUpdated = lastAnswer
+        let session = PodCommsSession(podState: podState, transport: mockTransport, delegate: self)
+        session.mockCurrentDate = activatedAt + .minutes(105)
+
+        // 0x18 fault at 100 minutes, no bolus running
+        let fault = try! PodInfoResponse(encodedData: Data(hexadecimalString: "0216020d0000000508001800640000006900001900000000")!)
+        mockTransport.addResponse(fault)
+
+        XCTAssertThrowsError(try session.getStatus())
+
+        let state = lastPodStateUpdate!
+        XCTAssertEqual(lastAnswer, state.deliveryStoppedAt)
+        let tempBasal = state.finalizedDoses.first { $0.doseType == .tempBasal }!
+        XCTAssertEqual(lastAnswer, tempBasal.finishTime)
+        let suspend = state.finalizedDoses.first { $0.doseType == .suspend }!
+        XCTAssertEqual(lastAnswer, suspend.startTime)
+        // The suspend is the last record: nothing after it reads as delivery starting again
+        XCTAssertGreaterThan(suspend.startTime, tempBasal.startTime)
+    }
+
     func testResetFaultBeforeBolusEndAssumesDeliveryUntilNow() {
         let activatedAt = Date().addingTimeInterval(.hours(-3))
         podState.expiresAt = activatedAt + Pod.nominalPodLife
