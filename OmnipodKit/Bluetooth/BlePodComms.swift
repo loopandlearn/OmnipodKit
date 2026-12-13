@@ -60,6 +60,7 @@ class BlePodComms: PodComms {
             bluetoothManager.disconnectFromDevice(uuidString: manager.peripheral.identifier.uuidString)
         }
         manager = nil
+        needsSessionEstablishment = false
         super.forgetPod()
     }
 
@@ -265,6 +266,8 @@ class BlePodComms: PodComms {
             bleIdentifier: manager.peripheral.identifier.uuidString,
             signingKey: signingKey,
         )
+        // Pairing established this connection's session.
+        needsSessionEstablishment = false
 
         // podState setupProgress state should be addressAssigned
 
