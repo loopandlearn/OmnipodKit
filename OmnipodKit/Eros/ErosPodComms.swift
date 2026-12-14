@@ -101,7 +101,7 @@ class ErosPodComms: PodComms {
 
             guard config.address == address else {
                 log.error("erosSendPairMessage unexpected address return of %{public}@ instead of expected %{public}@",
-                  String(format: "08X", config.address), String(format: "%08X", address))
+                  String(format: "0x%08x", config.address), String(format: "0x%08x", address))
                 throw PodCommsError.invalidAddress(address: config.address, expectedAddress: address)
             }
 

@@ -852,7 +852,7 @@ extension PeripheralManager {
                 bluetoothManager?.endCommandSession()
                 return
             }
-            self.perform(enqueuedAt: enqueuedAt) { (manager) in
+            self.perform({ (manager) in
                 defer { bluetoothManager?.endCommandSession() }
                 manager.log.default("======================== %{public}@ ===========================", name)
                 manager.setTrace(phase: "session \(name)")
@@ -862,7 +862,7 @@ extension PeripheralManager {
                 manager.idleStart = Date()
                 manager.log.default("Start of idle at %{public}@", String(describing: manager.idleStart))
                 manager.scheduleIdleDisconnectIfNeeded()
-            }
+            }, enqueuedAt: enqueuedAt)
         })
     }
 

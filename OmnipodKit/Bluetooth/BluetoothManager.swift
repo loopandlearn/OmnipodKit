@@ -158,6 +158,15 @@ class BluetoothManager: NSObject {
     /// once (captures the fault transition without flooding the device log).
     private var lastLoggedAdvKey: [String: String] = [:]
 
+    /// Last advert (suffix|name|mfg) logged per unpaired O5 with a suffix other than 00, so each pod is
+    /// logged once per pairing attempt.
+    private var lastLoggedUnpairedSuffixAdvKey: [String: String] = [:]
+
+    /// Whether this discovery scans for unpaired O5s on all four status suffixes (…FE00 to …FE03).
+    private var listensForAllUnpairedO5Suffixes: Bool {
+        discoveryModeEnabled && podType.isO5 && uuidPdmId == nil
+    }
+
     /// Isolated to `managerQueue`
     private var discoveryModeEnabled: Bool = false
 
@@ -1071,6 +1080,7 @@ class BluetoothManager: NSObject {
 
         // We will attempt to connect to all pairable devices when in discovery mode
         discoveryModeEnabled = true
+        lastLoggedUnpairedSuffixAdvKey.removeAll()
         connectionDelegate?.omnipodLogDeviceEvent("[pairing] discoverPods — scanning for a pairable pod")
         // Quiet any in-flight heartbeat probe / stale connect churn so it doesn't clobber discovery.
         delayedProbeInFlight = false
@@ -1457,15 +1467,21 @@ class BluetoothManager: NSObject {
             // MUST take precedence over the low-power alarm scan (which filters on C005/C00A and would
             // never see a pairing pod) and over scanningEnabled (pairing has to scan regardless).
             let reason = discoveryModeEnabled ? "discovery/pairing" : "loan-takeover"
-            services = [serviceUUID]
+            // An unpaired O5 can advertise …FE00 to …FE03.
+            if listensForAllUnpairedO5Suffixes {
+                services = o5UnpairedAdvertisementUUIDs
+            } else {
+                services = [serviceUUID]
+            }
             options = [CBCentralManagerScanOptionAllowDuplicatesKey: true]
-            log.default("Start scanning (%{public}@ filter=%{public}@)", reason, serviceUUID.uuidString)
+            let filter = services?.map { $0.uuidString }.joined(separator: ",") ?? "-"
+            log.default("Start scanning (%{public}@ filter=%{public}@)", reason, filter)
             // Log which branch of `podScanServiceUUID` built the filter: a wrong one matches nothing, silently.
             let filterSource = podType.isO5
                 ? (uuidPdmId != nil ? "O5/pdm-derived" : "O5/profile-fallback")
                 : "profile(\(String(describing: podType)))"
             logRoutine(
-                "[\(reason)] scan started (filter=\(serviceUUID.uuidString) via \(filterSource))")
+                "[\(reason)] scan started (filter=\(filter) via \(filterSource))")
             manager.scanForPeripherals(withServices: services, options: options)
             return
         }
@@ -1802,6 +1818,21 @@ extension BluetoothManager: CBCentralManagerDelegate {
         }
 
         if let podAdvertisement = PodAdvertisement(advertisementData, podType: podType) {
+            // Log an unpaired O5 with a suffix other than 00 once per pairing attempt, then pair it as usual.
+            if listensForAllUnpairedO5Suffixes, podAdvertisement.pairable,
+               let suffix = podAdvertisement.o5StatusSuffix, suffix != 0 {
+                let mfg = (advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data)?.hexadecimalString ?? "-"
+                let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? "-"
+                let suffixHex = String(format: "%02X", suffix)
+                let advKey = "\(suffixHex)|\(name)|\(mfg)"
+                if lastLoggedUnpairedSuffixAdvKey[peripheral.identifier.uuidString] != advKey {
+                    lastLoggedUnpairedSuffixAdvKey[peripheral.identifier.uuidString] = advKey
+                    log.default("[pairing] unpaired O5 %{public}@ advertising …FFFFFFFE%{public}@: rssi=%{public}@ name=%{public}@ mfg=%{public}@",
+                                peripheral.identifier.uuidString, suffixHex, RSSI, name, mfg)
+                    connectionDelegate?.omnipodLogDeviceEvent("[pairing] unpaired O5 \(peripheral.identifier.uuidString) advertising …FFFFFFFE\(suffixHex): rssi=\(RSSI) name=\(name) mfg=\(mfg)")
+                }
+            }
+
             addPeripheral(peripheral, podAdvertisement: podAdvertisement)
 
             // Adopt a pod paired elsewhere by its advertised address, the one identifier both devices
@@ -1833,8 +1864,10 @@ extension BluetoothManager: CBCentralManagerDelegate {
                 } else if autoConnectIDs.contains(peripheral.identifier.uuidString) && peripheral.state == .disconnected {
                     log.debug("Reconnecting to autoconnect device")
                     autoReconnect(peripheral)
+                } else if discoveryModeEnabled {
+                    log.info("Ignoring paired peripheral: %{public}@", peripheral)
                 } else {
-                    log.info("Ignoring paired or unconnectable peripheral: %{public}@", peripheral)
+                    log.info("Ignoring peripheral, not pairing and not ours: %{public}@", peripheral)
                 }
             }
         } else {

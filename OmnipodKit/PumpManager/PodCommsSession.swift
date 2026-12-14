@@ -44,6 +44,7 @@ enum PodCommsError: Error {
     case setupNotComplete
     case noCertificateFound // O5 only
     case podUsedByAnotherController
+    case podCertificateNotGenuine // O5 only
 }
 
 extension PodCommsError: LocalizedError {
@@ -66,7 +67,9 @@ extension PodCommsError: LocalizedError {
         case .unknownResponseType:
             return nil
         case .invalidAddress(address: let address, expectedAddress: let expectedAddress):
-            return String(format: LocalizedString("Invalid address 0x%x. Expected 0x%x", comment: "Error message for when unexpected address is received (1: received address) (2: expected address)"), address, expectedAddress)
+            return String(format: LocalizedString("Invalid address %1$@, expected %2$@",
+                comment: "Error message for when unexpected address is received (1: received address) (2: expected address)"),
+                String(format: "0x%08x", address), String(format: "0x%08x", expectedAddress))
         case .noRileyLinkAvailable:
             return LocalizedString("No RileyLink available", comment: "Error message shown when no response from pod was received")
         case .podNotConnected:
@@ -115,6 +118,8 @@ extension PodCommsError: LocalizedError {
             return LocalizedString("No certificate found", comment: "Error message when no certificate found")
         case .podUsedByAnotherController:
             return LocalizedString("Another device is using the pod", comment: "Error message when the pod shows another controller has run it since this one")
+        case .podCertificateNotGenuine:
+            return LocalizedString("Pod certificate is not from Insulet", comment: "Error message when the pod's certificate was not issued by Insulet")
         }
     }
 
@@ -184,7 +189,7 @@ extension PodCommsError: LocalizedError {
             return nil
         case .noCertificateFound:
             return LocalizedString("Retrieve an Omnipod 5 Pod Certificate to continue.", comment: "Recovery suggestion with missing certificate")
-        case .podUsedByAnotherController:
+        case .podUsedByAnotherController, .podCertificateNotGenuine:
             return nil
         }
     }
@@ -239,12 +244,18 @@ class PodCommsSession: MessageTransportDelegate {
     /// Sets the podState's deliveryStoppedAt if not already set or it is
     /// later than the computed actual stopped time using the podTime.
     private func setDeliveryStoppedAt(podTime: TimeInterval?) {
-        let computedStoppedAt: Date
+        var computedStoppedAt: Date
         if let podTime = podTime, let expiresAt = podState.expiresAt {
             /// Use expiresAt which slides with pod clock skew to compute an adjusted activatedAt
             /// which can be then be used to compute the actual stopped at time based on pod time.
             let adjustedActivatedAt = expiresAt - Pod.nominalPodLife
             computedStoppedAt = adjustedActivatedAt + podTime
+            /// The pod was still delivering when it last answered, so delivery can't have stopped before that.
+            /// A stop time before a temp basal or resume the pod then accepted would date the suspend ahead
+            /// of that dose, and the later dose would read as delivery having started again.
+            if let lastAnswer = podState.podTimeUpdated, lastAnswer > computedStoppedAt {
+                computedStoppedAt = min(lastAnswer, currentDate)
+            }
         } else {
             computedStoppedAt = currentDate
         }
