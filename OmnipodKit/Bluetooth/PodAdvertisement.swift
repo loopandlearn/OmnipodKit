@@ -28,10 +28,9 @@ struct PodAdvertisement {
 
     var serviceUUIDs: [CBUUID]
 
-    /// The advertised pod id (DASH: the pod's address) and controller id (O5), so another device
-    /// can find an already-paired pod; CoreBluetooth peripheral UUIDs are per device.
+    /// The advertised pod id (DASH: the pod's address), so another device can find an already-paired
+    /// pod; CoreBluetooth peripheral UUIDs are per device. An O5 is found by `o5PdmId` instead.
     var podId: UInt32?
-    var pdmId: UInt32?
 
     /// O5 only: the pdmId embedded in the advertised service UUID (0xFFFFFFFE before pairing).
     private(set) var o5PdmId: UInt32? = nil
@@ -117,8 +116,6 @@ struct PodAdvertisement {
             }
             self.o5PdmId = decodedPdmId
             self.o5StatusSuffix = UInt8(idString.subString(location: 34, length: 2), radix: 16)
-
-            self.pdmId = decodedPdmId
             print("O5 advertisement PDM id: \(decodedPdmId)")
 
         default:

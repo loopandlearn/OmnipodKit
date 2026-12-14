@@ -1838,7 +1838,7 @@ extension BluetoothManager: CBCentralManagerDelegate {
             // Adopt a pod paired elsewhere by its advertised address, the one identifier both devices
             // share. O5 adverts carry the controller id instead, so match on that.
             let advertMatchesLoanPod = podAdvertisement.podId == loanTakeoverPodId
-                || (podType.isO5 && podAdvertisement.pdmId != nil && podAdvertisement.pdmId == uuidPdmId)
+                || (podType.isO5 && podAdvertisement.o5PdmId != nil && podAdvertisement.o5PdmId == uuidPdmId)
             if let takeoverId = loanTakeoverPodId, advertMatchesLoanPod, peripheral.state == .disconnected {
                 let adopted = peripheral.identifier.uuidString
                 log.default("adopting pod 0x%x as %{public}@", takeoverId, adopted)
