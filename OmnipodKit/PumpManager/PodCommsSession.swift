@@ -39,7 +39,7 @@ enum PodCommsError: Error {
     case rssiTooHigh // Eros only
     case diagnosticMessage(str: String)
     case podIncompatible(str: String)
-    case noPodsFound
+    case noPodsFound(podType: PodType)
     case tooManyPodsFound // BLE pods only
     case setupNotComplete
     case noCertificateFound // O5 only
@@ -107,8 +107,8 @@ extension PodCommsError: LocalizedError {
             return str
         case .podIncompatible(let str):
             return str
-        case .noPodsFound:
-            return LocalizedString("No pods found", comment: "Error message for PodCommsError.noPodsFound")
+        case .noPodsFound(let podType):
+            return String(format: LocalizedString("No %{public}@ pods found", comment: "Error message when no pods found (1: podType)"), podType.description)
         case .tooManyPodsFound:
             return LocalizedString("Too many pods found", comment: "Error message for PodCommsError.tooManyPodsFound")
         case .setupNotComplete:
@@ -178,8 +178,8 @@ extension PodCommsError: LocalizedError {
             return nil
         case .podIncompatible:
             return nil
-        case .noPodsFound:
-            return LocalizedString("Make sure your pod is filled and nearby", comment: "Recovery suggestion for PodCommsError.noPodsFound")
+        case .noPodsFound(let podType):
+            return String(format: LocalizedString("Make sure your %{public}@ pod is filled and nearby", comment: "Recovery suggestion when no pods found (1: pod type)"), podType.description)
         case .tooManyPodsFound:
             return LocalizedString("Move to a new area away from any other pods and try again", comment: "Recovery suggestion for PodCommsError.tooManyPodsFound")
         case .setupNotComplete:
