@@ -623,7 +623,7 @@ class BluetoothManager: NSObject {
         if remaining == 0 {
             managerQueue.async { [weak self] in
                 guard let self else { return }
-                // PODLOAN: a release waiting on this command hands the pod over; nothing goes idle here.
+                // A release waiting on this command hands the pod over; nothing goes idle here.
                 if self.pendingLoanRelease != nil {
                     self.finishPendingLoanRelease(why: "the command finished")
                     return

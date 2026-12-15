@@ -70,7 +70,7 @@ class PeripheralManager: NSObject {
     /// Any error surfaced during the active operation
     private var commandError: Error?
 
-    // PODLOAN: set once the pod driver lets go of this handle for a loan (`retireForLoan`).
+    // Set once the pod driver lets go of this handle for a loan (`retireForLoan`).
     private var retiredForLoan = false
     private let retiredForLoanLock = NSLock()
 
@@ -152,7 +152,7 @@ extension PeripheralManager {
 
     func configureAndRun(_ block: @escaping (_ manager: PeripheralManager) -> Void, enqueuedAt: Date? = nil) -> (() -> Void) {
         return {
-            // PODLOAN: a handle let go of for a loan neither connects nor sets up; the session's
+            // A handle let go of for a loan neither connects nor sets up; the session's
             // transport then sends nothing.
             if self.isRetiredForLoan {
                 self.logDeviceEvent("[connect] this pod handle was let go of for a loan: not connecting")
@@ -517,7 +517,7 @@ extension PeripheralManager {
         } catch {
             // Unstick a connect that never completed, so didDisconnect/didFailToConnect fires
             // instead of leaving it in .connecting.
-            // PODLOAN: not on a handle let go of for a loan: the link may be a later take's.
+            // Not on a handle let go of for a loan: the link may be a later take's.
             if !isRetiredForLoan {
                 bluetoothManager?.disconnectOnDemand(peripheral, reason: "connect timed out")
             }
@@ -776,7 +776,7 @@ extension PeripheralManager {
     }
 }
 
-// MARK: - PODLOAN: a handle let go of for a loan
+// MARK: - A handle let go of for a loan
 
 extension PeripheralManager {
     /// Whether the pod driver let go of this handle for a loan.
@@ -896,7 +896,7 @@ extension PeripheralManager {
                 return
             }
             // Only disconnect if we're still idle (no newer session) and nothing is queued/running.
-            // PODLOAN: never on a handle let go of for a loan: the link may be a later take's.
+            // Never on a handle let go of for a loan: the link may be a later take's.
             guard self.idleStart == idleAt, self.sessionQueue.operationCount == 0,
                   self.peripheral.state == .connected, !self.isRetiredForLoan else { return }
             self.log.default("[connectOnDemand] idle ~%{public}ds, no queued session -> disconnecting", Int(idleDelay))

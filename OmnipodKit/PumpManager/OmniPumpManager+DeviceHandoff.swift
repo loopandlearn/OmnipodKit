@@ -312,7 +312,7 @@ extension OmniPumpManager: ExclusiveDeviceControl {
         if state.podState?.refusesSessions == true {
             omnipodLogDeviceEvent("[trust] taking control again after another controller was detected")
         }
-        // PODLOAN: an adopt's expected resync is set where the adopt is; a take adds one only after a release.
+        // An adopt's expected resync is set where the adopt is; a take adds one only after a release.
         podComms.allowSessionsAfterTake(afterRelease: afterRelease)
         guard let ble = podComms as? BlePodComms else { return }
         if takeControlNeedsSearch, let address = state.podState?.address {

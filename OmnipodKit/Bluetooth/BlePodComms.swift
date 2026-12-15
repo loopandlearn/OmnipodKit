@@ -33,7 +33,6 @@ class BlePodComms: PodComms {
 
     private var needsSessionEstablishment: Bool = false
 
-    /// PODLOAN: see AcceptedEapSqn.
     private let acceptedEapSqn = AcceptedEapSqn()
 
     /// Internal, not private: OmniPumpManager+DeviceHandoff reads `loanBleDiagnostics` off it.
@@ -46,7 +45,7 @@ class BlePodComms: PodComms {
     override init(podState: PodState?, podType: PodType, myId: UInt32 = 0, podId: UInt32 = 0) {
         super.init(podState: podState, podType: podType, myId: myId, podId: podId)
         // A pod handed over by another controller carries no session keys (PodState.sharedFacts):
-        // nothing runs on it until a handshake makes them. PODLOAN: on a shared pod, saved keys wait
+        // nothing runs on it until a handshake makes them. On a shared pod, saved keys wait
         // for a handshake too (PodState.savedSessionKeysUsableAtLaunch).
         if hasLTK, !(podState?.savedSessionKeysUsableAtLaunch ?? false) {
             needsSessionEstablishment = true
@@ -402,7 +401,7 @@ class BlePodComms: PodComms {
                 // Any resync counts: after a single foreign session the pod's counter equals the one just sent.
                 let pending = podState!.unacknowledgedCommand
                 let dropped = pending.map { " · unconfirmed \($0) dropped, nothing booked" } ?? ""
-                // PODLOAN: a counter the pod already accepted from this controller is its own, saved late.
+                // A counter the pod already accepted from this controller is its own, saved late.
                 switch podState!.resolveAfterSessionResync(podSqn: podSqn, acceptedSqn: acceptedEapSqn.value(for: podState!)) {
                 case .ownCounter:
                     if podState!.sharedWithAnotherController {
@@ -438,7 +437,7 @@ class BlePodComms: PodComms {
                 log.bleDebug("@@@ Setting podState transport state to %{public}@", transportState.inlineDescription)
                 podState!.bleMessageTransportState = transportState
                 podState!.expectsSessionResync = false
-                // PODLOAN: saved at once, so a late save of the pod state is not taken for another controller.
+                // Saved at once, so a late save of the pod state is not taken for another controller.
                 if podState!.sharedWithAnotherController {
                     acceptedEapSqn.record(eapSeq, for: podState!)
                 }
@@ -808,7 +807,7 @@ class BlePodComms: PodComms {
             omnipodLogDeviceEvent("[connectOnDemand] ** STALE PeripheralManager ** (superseded by re-adopt) — switching before the session runs")
             manager = registered
         }
-        // PODLOAN: a handle let go of for a loan never sends again; look the pod up afresh.
+        // A handle let go of for a loan never sends again; look the pod up afresh.
         if manager?.isRetiredForLoan == true {
             manager = nil
         }
