@@ -1274,7 +1274,7 @@ extension OmniPumpManager {
 
         pumpDelegate.notify { (delegate) in
             let date = Date()
-            let event = NewPumpEvent(date: date, dose: nil, raw: "Pod Removed \(date)".data(using: .utf8)!, title: title)
+            let event = NewPumpEvent(date: date, dose: nil, raw: "Pod Removed \(date)".data(using: .utf8)!, title: title, type: .pumpRemoved)
             try? await delegate?.pumpManager(self, hasNewPumpEvents: [event], lastReconciliation: self.lastSync, replacePendingEvents: false)
             delegate?.deviceManager(self, recordAnalyticsEvent: "Pod Ended", properties: properties)
         }
