@@ -304,7 +304,7 @@ class PodCommsSessionTests: XCTestCase, PodCommsSessionDelegate {
         let activatedAt = Date().addingTimeInterval(.hours(-3))
         podState.expiresAt = activatedAt + Pod.nominalPodLife
         let bolusStart = activatedAt + .minutes(99.5)
-        podState.unfinalizedBolus = UnfinalizedDose(bolusAmount: 2, startTime: bolusStart, scheduledCertainty: .certain, insulinType: .novolog)
+        podState.unfinalizedBolus = UnfinalizedDose(decisionId: nil, bolusAmount: 2, startTime: bolusStart, scheduledCertainty: .certain, insulinType: .novolog)
         let session = PodCommsSession(podState: podState, transport: mockTransport, delegate: self)
         session.mockCurrentDate = activatedAt + .minutes(100.5)
 
