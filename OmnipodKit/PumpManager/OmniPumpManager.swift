@@ -285,8 +285,11 @@ public class OmniPumpManager: RileyLinkPumpManager {
                 self.pumpDelegate.notify() { (delegate) in
                     let date = Date()
                     let title = String(format: LocalizedString("Pod Change (%@)", comment: "Pump event title for a newly paired pod (1: pod type)"), podType.description)
-                    let event = NewPumpEvent(date: date, dose: nil, raw: "Pod Change \(date)".data(using: .utf8)!, title: title, type: .replaceComponent(componentType: .pump), componentReplacement: replacement)
-                    try? await delegate?.pumpManager(self, hasNewPumpEvents: [event], lastReconciliation: self.lastSync, replacePendingEvents: false)
+                    var events = [NewPumpEvent(date: date, dose: nil, raw: "Pod Change \(date)".data(using: .utf8)!, title: title, type: .replaceComponent(componentType: .pump), componentReplacement: replacement)]
+                    if isPaired {
+                        events.append(NewPumpEvent(date: date, dose: nil, raw: "Pod Added \(date)".data(using: .utf8)!, title: LocalizedString("Pod Added", comment: "Pump event title when a new pod starts delivering basal"), type: .pumpAdded))
+                    }
+                    try? await delegate?.pumpManager(self, hasNewPumpEvents: events, lastReconciliation: self.lastSync, replacePendingEvents: false)
                     if isPaired {
                         delegate?.deviceManager(self, recordAnalyticsEvent: "Pod Paired", properties: ["podType": podType.briefName])
                     }
