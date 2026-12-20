@@ -123,7 +123,7 @@ extension OmniPumpManager {
             let timeSinceLastResponse = now.timeIntervalSince(lastResponseTime)
             let minPodKeepAliveTimerInterval: TimeInterval = .seconds(30)
 
-            if timeSinceLastResponse > podKeepAliveRefreshInterval - minPodKeepAliveTimerInterval {
+            if timeSinceLastResponse < 0 || timeSinceLastResponse > podKeepAliveRefreshInterval - minPodKeepAliveTimerInterval {
                 if self.hasPairedNonFaultedPod {
                     print("@@@ doing getPodStatus with timeSinceLastResponse of \(timeSinceLastResponse.timeIntervalStr)")
                     getPodStatus(canOptimize: false) { _ in }
