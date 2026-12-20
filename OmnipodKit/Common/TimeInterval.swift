@@ -81,9 +81,10 @@ extension TimeInterval {
 
     var timeIntervalStr: String {
         var str: String = ""
-        let ihours = UInt(self / 3600)
-        let iminutes = UInt(self / 60) % 60
-        let iseconds = UInt(self) % 60
+        let magnitude = abs(self)
+        let ihours = UInt(magnitude / 3600)
+        let iminutes = UInt(magnitude / 60) % 60
+        let iseconds = UInt(magnitude) % 60
         if ihours != 0 {
             str += String(format: "%uh", ihours)
         }
@@ -93,6 +94,6 @@ extension TimeInterval {
         if iseconds != 0 || str.isEmpty {
             str += String(format: "%us", iseconds)
         }
-        return str
+        return self < 0 ? "-" + str : str
     }
 }
