@@ -379,17 +379,14 @@ class BlePodMessageTransport: MessageTransport {
             }
         }
         log.bleDebug("Received decrypted response: %{public}@ in packet: %{public}@", data.hexadecimalString, decrypted.payload.hexadecimalString)
+        log.default("Recv(Hex): %{public}@", data.hexadecimalString)
+        messageLogger?.didReceive(data)
 
         // Dash pods generates a CRC16 for Omnipod Messages, but the actual algorithm is not understood and doesn't match the CRC16
         // that the pod enforces for incoming Omnipod command message. The Dash PDM explicitly ignores the CRC16 for incoming messages,
         // so we ignore them as well and rely on higher level BLE & Dash message data checking to provide data corruption protection.
         // However the Omnipod 5 pods do generate the same expected CRC16 in their responses as Eros pods do so do check their CRC16.
-        let response = try Message(encodedData: data, checkCRC: manager.podType.isO5)
-
-        log.default("Recv(Hex): %{public}@", data.hexadecimalString)
-        messageLogger?.didReceive(data)
-
-        return response
+        return try Message(encodedData: data, checkCRC: manager.podType.isO5)
     }
 
     private func getAck(response: MessagePacket) throws -> MessagePacket {
