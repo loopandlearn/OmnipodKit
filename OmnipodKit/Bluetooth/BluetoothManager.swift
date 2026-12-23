@@ -123,9 +123,9 @@ class BluetoothManager: NSObject {
     /// This manager's connect and disconnect edges (`ConnectClock`).
     let connectClock = ConnectClock()
 
-    /// Routine motion (scan markers, connect errors and teardowns, pairing chatter) goes to the
-    /// system log only; the device log, which goes with a user's report, keeps what changes who
-    /// controls the pod or explains a failure.
+    /// Routine motion (scan markers, connect errors and teardowns) goes to the system log only; the
+    /// device log, which goes with a user's report, keeps pairing, what changes who controls the
+    /// pod, and what explains a failure.
     private func logRoutine(_ text: String) {
         log.default("%{public}@", text)
     }
@@ -1332,7 +1332,6 @@ class BluetoothManager: NSObject {
         // again made the system refuse one of the two with "maximum number of connections".
         if target.state == .connecting || peripheral.state == .connecting {
             log.default("[connectOnDemand] connect already pending for %{public}@", peripheral.identifier.uuidString)
-            connectionDelegate?.omnipodLogDeviceEvent("[connectOnDemand] connect already pending")
             return
         }
         log.default("[connectOnDemand] connect %{public}@", peripheral.identifier.uuidString)
@@ -1480,8 +1479,11 @@ class BluetoothManager: NSObject {
             let filterSource = podType.isO5
                 ? (uuidPdmId != nil ? "O5/pdm-derived" : "O5/profile-fallback")
                 : "profile(\(String(describing: podType)))"
-            logRoutine(
-                "[\(reason)] scan started (filter=\(filter) via \(filterSource))")
+            if discoveryModeEnabled {
+                connectionDelegate?.omnipodLogDeviceEvent("[pairing] scan started (filter=\(filter) via \(filterSource))")
+            } else {
+                logRoutine("[\(reason)] scan started (filter=\(filter) via \(filterSource))")
+            }
             manager.scanForPeripherals(withServices: services, options: options)
             return
         }
@@ -1850,7 +1852,7 @@ extension BluetoothManager: CBCentralManagerDelegate {
                 timedConnect(peripheral)  // takeover — an explicit connect, not auto-reconnect
             } else {
                 if discoveryModeEnabled {
-                    logRoutine("[pairing] heard pod \(peripheral.identifier.uuidString) pairable=\(podAdvertisement.pairable) state=\(peripheral.state.rawValue)")
+                    connectionDelegate?.omnipodLogDeviceEvent("[pairing] heard pod \(peripheral.identifier.uuidString) pairable=\(podAdvertisement.pairable) state=\(peripheral.state.rawValue)")
                 }
                 if discoveryModeEnabled && podAdvertisement.pairable {
                     // Stop the scan so it doesn't starve the connect, then connect if disconnected.
@@ -1858,7 +1860,7 @@ extension BluetoothManager: CBCentralManagerDelegate {
                     if manager.isScanning { manager.stopScan() }
                     if peripheral.state == .disconnected {
                         log.default("Connecting to pairable device %{public}@ in discovery mode", peripheral)
-                        logRoutine("[pairing] connecting to pairable pod \(peripheral.identifier.uuidString)")
+                        connectionDelegate?.omnipodLogDeviceEvent("[pairing] connecting to pairable pod \(peripheral.identifier.uuidString)")
                         timedConnect(peripheral)
                     }
                 } else if autoConnectIDs.contains(peripheral.identifier.uuidString) && peripheral.state == .disconnected {
