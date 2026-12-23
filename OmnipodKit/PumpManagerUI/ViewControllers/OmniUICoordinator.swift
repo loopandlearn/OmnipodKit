@@ -235,6 +235,10 @@ class OmniUICoordinator: UINavigationController, PumpManagerOnboarding, Completi
                     // or to confirm/select O5 pod type and then go through the O5 Setup process again.
                     self?.pumpManager.podType = unknownOmnipodType  // forces user to manually select the pod type
                     self?.navigateTo(.selectPodType)
+                } else if self?.pumpManager.podType.isEros == true {
+                    // After an Eros deactivate go directly to .pairAndPrime to prevent
+                    // an unneeded redirect by resolveRoutingStep() to .rileyLinkSetup.
+                    self?.navigateTo(.pairAndPrime)
                 } else {
                     self?.stepFinished()
                 }

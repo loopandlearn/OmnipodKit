@@ -73,11 +73,11 @@ public struct OmniPumpManagerState: RawRepresentable, Equatable {
 
 
     // From last status response
-    var reservoirLevel: ReservoirLevel? {
+    var reservoirLevel: PodReservoirLevel? {
         guard let level = podState?.lastInsulinMeasurements?.reservoirLevel else {
             return nil
         }
-        return ReservoirLevel(rawValue: level)
+        return PodReservoirLevel(rawValue: level)
     }
 
     var podType: PodType

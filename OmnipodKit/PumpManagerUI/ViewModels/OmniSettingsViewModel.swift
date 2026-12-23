@@ -130,7 +130,7 @@ class OmniSettingsViewModel: ObservableObject {
         }
     }
 
-    @Published var reservoirLevel: ReservoirLevel?
+    @Published var reservoirLevel: PodReservoirLevel?
 
     @Published var reservoirLevelHighlightState: ReservoirLevelHighlightState?
 
@@ -252,8 +252,6 @@ class OmniSettingsViewModel: ObservableObject {
         return nil
     }
 
-    let reservoirVolumeFormatter = QuantityFormatter(for: .internationalUnit)
-
     var didFinish: (() -> Void)?
 
     var navigateTo: ((OmniUIScreen) -> Void)?
@@ -355,8 +353,8 @@ class OmniSettingsViewModel: ObservableObject {
         }
     }
 
-    func runTemporaryBasalProgram(decisionId: UUID?, unitsPerHour: Double, for duration: TimeInterval, completion: @escaping (PumpManagerError?) -> Void) {
-        pumpManager.runTemporaryBasalProgram(decisionId: decisionId, unitsPerHour: unitsPerHour, for: duration, automatic: false, completion: completion)
+    func runTemporaryBasalProgram(doseId: UUID?, unitsPerHour: Double, for duration: TimeInterval, completion: @escaping (PumpManagerError?) -> Void) {
+        pumpManager.runTemporaryBasalProgram(doseId: doseId, unitsPerHour: unitsPerHour, for: duration, automatic: false, completion: completion)
     }
 
     func saveScheduledExpirationReminder(_ selectedDate: Date?, _ completion: @escaping (Error?) -> Void) {
@@ -489,18 +487,8 @@ class OmniSettingsViewModel: ObservableObject {
         }
     }
 
-    func reservoirText(for level: ReservoirLevel) -> String {
-        switch level {
-        case .aboveThreshold:
-            let quantity = LoopQuantity(unit: .internationalUnit, doubleValue: Pod.maximumReservoirReading)
-            let thresholdString = reservoirVolumeFormatter.string(from: quantity, includeUnit: false) ?? ""
-            let unitString = reservoirVolumeFormatter.localizedUnitStringWithPlurality(forValue: Pod.maximumReservoirReading, avoidLineBreaking: true)
-            return String(format: LocalizedString("%1$@+ %2$@", comment: "Format string for reservoir level above max measurable threshold. (1: measurable reservoir threshold) (2: units)"),
-                          thresholdString, unitString)
-        case .valid(let value):
-            let quantity = LoopQuantity(unit: .internationalUnit, doubleValue: value)
-            return reservoirVolumeFormatter.string(from: quantity) ?? ""
-        }
+    func reservoirText(for level: PodReservoirLevel) -> String {
+        level.pumpReservoirLevel.formatted()
     }
 
     var suspendResumeActionText: String {
@@ -685,7 +673,7 @@ extension OmniPumpManager {
             lotNumber: podState.lotNo,
             sequenceNumber: podState.lotSeq,
             firmwareVersion: podState.firmwareVersion,
-            bleFirmwareVersion: podState.iFirmwareVersion,
+            iFirmwareVersion: podState.iFirmwareVersion,
             deviceName: deviceName,
             totalDelivery: podState.lastInsulinMeasurements?.delivered,
             lastStatus: podState.lastInsulinMeasurements?.validTime,
@@ -693,6 +681,8 @@ extension OmniPumpManager {
             activatedAt: podState.activatedAt,
             deliveryStoppedAt: podState.deliveryStoppedAt,
             podTime: podState.podTime,
+            isSimulated: podState.podAuthenticity == .simulated,
+            isUnverified: podState.podAuthenticity == .unverified,
         )
     }
 
