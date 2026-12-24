@@ -35,6 +35,15 @@ public enum PumpManagerAlert: Hashable {
         }
     }
 
+    var interruptionLevel: Alert.InterruptionLevel {
+        switch self {
+        case .userPodExpiration, .lowReservoir:
+            return .active
+        default:
+            return .timeSensitive
+        }
+    }
+
     var contentTitle: String {
         switch self {
         case .userPodExpiration:
