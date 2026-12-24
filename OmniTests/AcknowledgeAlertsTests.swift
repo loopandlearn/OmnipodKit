@@ -9,6 +9,7 @@
 import Foundation
 
 import XCTest
+import LoopKit
 @testable import OmnipodKit
 
 class AcknowledgeAlertsTests: XCTestCase {
@@ -33,5 +34,12 @@ class AcknowledgeAlertsTests: XCTestCase {
         // 11 05 494e532e 88: slot 7 (expired) and slot 3 (expiration reminder) together
         let encoded = AcknowledgeAlertCommand(nonce: 0x494e532e, alerts: AlertSet(slots: [.slot7Expired, .slot3ExpirationReminder]))
         XCTAssertEqual("1105494e532e88", encoded.data.hexadecimalString)
+    }
+
+    func testRemindersDoNotBreakThroughFocus() {
+        XCTAssertEqual(PumpManagerAlert.userPodExpiration(triggeringSlot: nil, scheduledExpirationReminderOffset: .hours(4)).interruptionLevel, .active)
+        XCTAssertEqual(PumpManagerAlert.lowReservoir(triggeringSlot: nil, lowReservoirReminderValue: 10).interruptionLevel, .active)
+        XCTAssertEqual(PumpManagerAlert.podExpiring(triggeringSlot: nil).interruptionLevel, .timeSensitive)
+        XCTAssertEqual(PumpManagerAlert.podExpireImminent(triggeringSlot: nil).interruptionLevel, .timeSensitive)
     }
 }
