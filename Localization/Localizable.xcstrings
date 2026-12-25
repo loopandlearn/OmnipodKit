@@ -34076,7 +34076,7 @@
         }
       }
     },
-    "Make sure your %{public}@ pod is filled and nearby" : {
+    "Make sure your %@ pod is filled and nearby" : {
       "comment" : "Recovery suggestion when no pods found (1: pod type)"
     },
     "Make sure your phone and pod are close to each other. If communication issues persist, move to a new area." : {
@@ -36512,7 +36512,7 @@
         }
       }
     },
-    "No %{public}@ pods found" : {
+    "No %@ pods found" : {
       "comment" : "Error message when no pods found (1: podType)"
     },
     "No %@RileyLinks found. They will appear here when discovered." : {

@@ -105,7 +105,7 @@ extension PodCommsError: LocalizedError {
         case .podIncompatible(let str):
             return str
         case .noPodsFound(let podType):
-            return String(format: LocalizedString("No %{public}@ pods found", comment: "Error message when no pods found (1: podType)"), podType.description)
+            return String(format: LocalizedString("No %@ pods found", comment: "Error message when no pods found (1: podType)"), podType.description)
         case .tooManyPodsFound:
             return LocalizedString("Too many pods found", comment: "Error message for PodCommsError.tooManyPodsFound")
         case .setupNotComplete:
@@ -174,7 +174,7 @@ extension PodCommsError: LocalizedError {
         case .podIncompatible:
             return nil
         case .noPodsFound(let podType):
-            return String(format: LocalizedString("Make sure your %{public}@ pod is filled and nearby", comment: "Recovery suggestion when no pods found (1: pod type)"), podType.description)
+            return String(format: LocalizedString("Make sure your %@ pod is filled and nearby", comment: "Recovery suggestion when no pods found (1: pod type)"), podType.description)
         case .tooManyPodsFound:
             return LocalizedString("Move to a new area away from any other pods and try again", comment: "Recovery suggestion for PodCommsError.tooManyPodsFound")
         case .setupNotComplete:
