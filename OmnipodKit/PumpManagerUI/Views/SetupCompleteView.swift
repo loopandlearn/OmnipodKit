@@ -75,15 +75,11 @@ struct SetupCompleteView: View {
             .padding(.bottom, 8)
             .accessibility(sortPriority: 1)
         }) {
-            Button(action: {
-                didFinish()
-            }) {
-                Text(LocalizedString("Finish Setup", comment: "Action button title to continue at Setup Complete"))
-                    .actionButtonStyle(.primary)
-            }
-            .padding()
-            .background(Color(UIColor.systemBackground))
-            .zIndex(1)
+            Button(
+                LocalizedString("Finish Setup", comment: "Action button title to continue at Setup Complete"),
+                action: didFinish
+            )
+            .buttonStyle(ActionButtonStyle())
         }
         .navigationTitle(LocalizedString("Setup Complete", comment: "Title of SetupCompleteView"))
         .navigationBarTitleDisplayMode(.automatic)
