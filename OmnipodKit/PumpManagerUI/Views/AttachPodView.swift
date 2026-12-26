@@ -45,16 +45,13 @@ struct AttachPodView: View {
             }
             .accessibility(sortPriority: 1)
         }) {
-            Button(action: {
+            Button {
                 activeModal = .attachConfirmationModal
-            }) {
+            } label: {
                 FrameworkLocalText("Continue", comment: "Action button title for attach pod view")
-                    .accessibility(identifier: "button_next_action")
-                    .actionButtonStyle(.primary)
             }
-            .padding()
-            .background(Color(UIColor.systemBackground))
-            .zIndex(1)
+            .buttonStyle(ActionButtonStyle())
+            .accessibilityIdentifier("button_next_action")
         }
         .alert(item: $activeModal, content: self.alert(for:))
         .navigationTitle(LocalizedString("Attach Pod", comment: "navigation bar title attach pod"))
