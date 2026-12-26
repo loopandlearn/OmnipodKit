@@ -131,7 +131,7 @@ class BlePodComms: PodComms {
                     if elapsed > TimeInterval(seconds: 10) {
                         self.log.default("No pods found while scanning")
                         self.bluetoothManager.endPodDiscovery()
-                        completion(.failure(PodCommsError.noPodsFound))
+                        completion(.failure(PodCommsError.noPodsFound(podType: self.podType)))
                         timer.invalidate()
                     }
                 }
